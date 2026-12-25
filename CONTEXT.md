@@ -53,8 +53,8 @@ The [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com
 | Real hardware | Nothing tested. No FPGA, no real sensor, no demo board |
 | Host code for the RP2350 | Not written |
 
-Git: all work is on branch **`io-engine`**. `main` still holds only the empty template (its red `gds` and `docs` runs are
-from that template commit). There is no pull request yet. Commits use the owner's GitHub noreply address, set in this
+Git: everything is on **`main`** (the oldest red `gds` and `docs` runs there are from the empty template commit). The owner
+wants commits straight to `main`, without pull requests. Commits use the owner's GitHub noreply address, set in this
 clone's git config; **a new clone needs the same setting**, or the owner's private email becomes public:
 
 ```bash
@@ -156,7 +156,7 @@ More: "Problems found" in `docs/AI_USAGE.md`, and `docs/VERIFICATION.md`.
 1. Check the `gds` action on GitHub: jobs `gds`, `precheck` and `gl_test` must pass. The `viewer` job will probably fail
    until the owner turns on GitHub Pages (repo Settings → Pages → Source: GitHub Actions). That is only the 3D picture.
 2. Owner: make sure you are signed up and have the submission form by email.
-3. Bring `io-engine` into `main` with a pull request, so visitors and judges see the real project.
+3. Done: the work is on `main`, where visitors and judges see it.
 4. Read all docs once as a judge would. The write-up counts heavily.
 5. Submit before the deadline, not on the last day.
 
