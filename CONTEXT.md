@@ -5,8 +5,8 @@ not seen the earlier chat. Details live in `docs/`; this file gives the whole pi
 
 **In one paragraph:** we are building an open-source chip that can speak almost any digital protocol, because the
 protocols are small programs and not fixed hardware. The chip is designed, tested and laid out. The layout runs at
-60 MHz in the worst case and passes the official precheck on our computer. What is left: the same build passing on
-GitHub, sign-up and submission, a test on real hardware, and making better use of the chip area.
+60 MHz in the worst case and passes the official precheck on our computer. GitHub has built the same layout too. What is
+left: GitHub's precheck and gate-level tests, sign-up and submission, a test on real hardware, and making better use of the chip area.
 
 ## 1. The goal
 
@@ -35,6 +35,8 @@ The [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com
 - **Report format they asked for:** (1) what each new file does, in simple words, (2) test results, (3) which waveform
   signals to look at and what they should look like, (4) three short questions to check understanding.
 - They want everything built and tested, not only described.
+- Everything goes into `main` directly. They said no pull requests.
+- They often ask "what is going on": give a short status table, what is running, and what they must do.
 - They chose the repo name `tt-ioengine` and a public repo.
 
 ## 3. Where we are
@@ -48,10 +50,24 @@ The [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com
 | Chip tests | 40 of 40 pass, on the source code and on the real gates of the final layout |
 | Layout on our computer | Done: 1.85 ns to spare at 60 MHz (125 °C, 1.08 V), 0 rule errors, precheck 10 of 10 |
 | Voice demo (`voice/`, not in the chip) | Works in simulation, 13 tests |
-| GitHub: `docs` and `test` actions | Passed on commit `6c14b95` |
-| GitHub: `gds` action | Was still running when this was written. **Check it first** |
+| GitHub: `docs` and `test` actions | Passed on `main` |
+| GitHub: `gds` action | Partly done, see below. **Check it first** |
 | Real hardware | Nothing tested. No FPGA, no real sensor, no demo board |
 | Host code for the RP2350 | Not written |
+
+State of the `gds` action on Dec 25, 2026, 20:18 India time. All three runs have the same chip design:
+
+| Run | `gds` | `precheck` | `gl_test` | `viewer` |
+|-----|-------|------------|-----------|----------|
+| [51790292199](https://github.com/Adityakk9031/tt-ioengine/actions/runs/51790292199), commit `6c14b95` | passed (90 min) | running | running | failed: GitHub Pages is off |
+| [51792139116](https://github.com/Adityakk9031/tt-ioengine/actions/runs/51792139116), commit `ad0c4bb`, `main` | running | waiting | waiting | waiting |
+| 51792022808, commit `c8bc87d`, old branch | running when last seen | waiting | waiting | waiting |
+
+- `gds` stops with an error if worst-case timing fails, so "passed" also means that the timing is fine on GitHub.
+- A failed `viewer` turns the whole run red. The owner was asked to turn on Pages. After that, only the failed job needs
+  a rerun: `gh run rerun <run id> --failed`.
+- Every push to GitHub starts a new `gds` build of 90 minutes or more. For changes to text only, put `[skip ci]` in the
+  commit message. The last commit before the submission needs a full green run.
 
 Git: everything is on **`main`** (the oldest red `gds` and `docs` runs there are from the empty template commit). The owner
 wants commits straight to `main`, without pull requests. Commits use the owner's GitHub noreply address, set in this
@@ -189,7 +205,41 @@ so there is time for the layout, gate-level tests and the write-up. Submit by Ja
 **Open questions for the owner:** Did the submission form arrive? How much risk to take on a bigger chip in the time left?
 Is there an FPGA board, and which one? Is anyone else on the team?
 
-## 9. Where to read more
+## 9. What happened so far
+
+| Date | What the owner asked | What was done |
+|------|----------------------|---------------|
+| Dec 18 | Set up the repo from the Tiny Tapeout IHP template; hard-wired UART transmitter (steps 0, 1) | Public repo, rules, first tests |
+| Dec 18 | Steps 2-5, then "complete all steps" | Engine, assembler, UART, SPI, I2C, host link, recorder, second engine |
+| Dec 23 | "Complete each and everything", and explain how the AI voice part plugs in | Four more protocols, stream port, voice block and training, chip layout that meets 60 MHz, precheck, tests on the real gates |
+| Dec 25 | Commit, with the private email hidden | Pushed with the noreply address |
+| Dec 25 | A context file and an agents file, to continue with Fable | `CONTEXT.md`, `AGENTS.md`, `tools/`; everything moved to `main` |
+
+The owner's original plan, in short:
+- Two small engines run tiny programs from shared memory to speak UART, SPI and I2C.
+- A recorder logs pin changes with timestamps, for reverse engineering: the main difference from RP2040 PIO.
+- The demo board's microcontroller loads the programs over a host link.
+- Later, a stream port where an AI block can plug in; not in `src/` at first. (The port is now in `src/`, switched off. The
+  AI block itself is only in `voice/`.)
+
+How the design changed on the way (reasons in `docs/DECISIONS.md`):
+- The hard-wired UART left the chip and became the reference for the tests (`test/ref/uart_tx.v`).
+- Synchronous reset became asynchronous reset.
+- The engine first did fetch and execute in one clock. Now it fetches the next instruction in parallel.
+- `project.v` became a thin wrapper around `io_core.v`, so the voice chip can use the same core.
+
+Not in the repo:
+- The finished layout files. They were in a temporary folder on the owner's computer. Get them from the artifacts of a
+  GitHub `gds` run (`tt_submission`), or build again with `tools/`.
+- The speech recordings for training (link in `docs/VOICE.md`). The trained numbers are in `voice/model/weights.json`.
+- The one-off scripts for bugs on purpose and for the old/new engine comparison. Section 7 describes the method.
+
+Three questions the owner has not answered yet (a chance to check understanding):
+1. Why does reading the next instruction early let the chip run faster?
+2. If the voice block is busy, what does the engine do, and why is no sound data lost?
+3. Why is timing checked for a hot chip at low voltage, and not only at room temperature?
+
+## 10. Where to read more
 
 | File | For |
 |------|-----|
