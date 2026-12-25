@@ -1,0 +1,203 @@
+# CONTEXT.md: everything a new session needs
+
+Written on Dec 25, 2026, to hand the project over to a new AI session (Claude Fable, on another account) that has
+not seen the earlier chat. Details live in `docs/`; this file gives the whole picture and says where to look.
+
+**In one paragraph:** we are building an open-source chip that can speak almost any digital protocol, because the
+protocols are small programs and not fixed hardware. The chip is designed, tested and laid out. The layout runs at
+60 MHz in the worst case and passes the official precheck on our computer. What is left: the same build passing on
+GitHub, sign-up and submission, a test on real hardware, and making better use of the chip area.
+
+## 1. The goal
+
+The [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com/protocol-emulator-asic-competition/).
+**Deadline: January 18, 2027, 11:59 pm AoE.** Read on Dec 25, 2026; check the page again for changes. What matters:
+
+- **Submit:** a link to a public repo with RTL, tests and a passing GDS + precheck from the Tiny Tapeout flow; docs of
+  the architecture and instruction set; assembler and example programs; a write-up of the verification. A video is
+  optional, but they will watch it.
+- **The submission form is emailed to people who signed up.** If it did not arrive, the page says to write to them.
+- **Judging:** no fixed weights. Flexibility is the main thing: can the chip support protocols it was not designed
+  for? Then: protocols shown, anything unique, how it was designed and verified. The write-up is weighed heavily.
+- **Area:** 8x4 tiles is the maximum. "We'll favor designs that make the most of the area." SRAM macros are allowed.
+- **Protocols:** start with UART, SPI, I2C. Stretch goals: low-speed USB and 10 Mbit Ethernet; the more the chip does
+  itself (line coding, CRC, clock recovery), the better. Also named: JTAG, SWD, PS/2, CAN. Running protocols at the
+  same time, or both controller and target roles, is a plus.
+- **AI tools** are allowed and must be described. Gate-level simulation is strongly recommended.
+- **Prize:** about four designs are made on the March 2027 shuttle; winners announced in early February.
+
+## 2. The owner and how to work with them
+
+- New to Verilog. Wants simple words, short code comments, simple code.
+- The original plan was step by step: do one step, stop, report, wait for "go". Later they asked to "complete each
+  and everything", so steps 2-5 and the voice part were done in one go. Default for new work: `CLAUDE.md` (one step,
+  then report), unless they ask for more at once.
+- **Report format they asked for:** (1) what each new file does, in simple words, (2) test results, (3) which waveform
+  signals to look at and what they should look like, (4) three short questions to check understanding.
+- They want everything built and tested, not only described.
+- They chose the repo name `tt-ioengine` and a public repo.
+
+## 3. Where we are
+
+| Part | State |
+|------|-------|
+| Two engines, host link, FIFOs, recorder (`src/`) | Done, tested |
+| Instruction set v1 and assembler | Done, 48 tests |
+| UART, SPI modes 0-3, I2C 100/400 kHz | Done, tested against Python models |
+| I2S microphone, WS2812, PS/2, JTAG | Done, as programs only |
+| Chip tests | 40 of 40 pass, on the source code and on the real gates of the final layout |
+| Layout on our computer | Done: 1.85 ns to spare at 60 MHz (125 °C, 1.08 V), 0 rule errors, precheck 10 of 10 |
+| Voice demo (`voice/`, not in the chip) | Works in simulation, 13 tests |
+| GitHub: `docs` and `test` actions | Passed on commit `6c14b95` |
+| GitHub: `gds` action | Was still running when this was written. **Check it first** |
+| Real hardware | Nothing tested. No FPGA, no real sensor, no demo board |
+| Host code for the RP2350 | Not written |
+
+Git: all work is on branch **`io-engine`**. `main` still holds only the empty template (its red `gds` and `docs` runs are
+from that template commit). There is no pull request yet. Commits use the owner's GitHub noreply address, set in this
+clone's git config; **a new clone needs the same setting**, or the owner's private email becomes public:
+
+```bash
+git config user.email 143548997+Adityakk9031@users.noreply.github.com
+```
+
+## 4. The chip in five minutes
+
+Top module `tt_um_adityakk9031_ioengine`. Full description: `docs/ARCHITECTURE.md`. Instructions: `docs/ISA.md`.
+
+- **Two engines** (`engine.v`): tiny processors, one 16-bit instruction per 60 MHz clock (16.7 ns). 8 opcodes: JMP, WAIT,
+  SET, OUT, IN, DELAY, PUSH/PULL, MOV/CRC. Registers: X, Y, OSR, ISR, CRC (16 bits each).
+- **Program memory** (`prog_mem.v`): 64 words, flip-flops, shared by both engines.
+- **Host link** (`spi_target.v`, `host_link.v`): 4-pin SPI, up to about 6 MHz. The demo board's RP2350 loads programs and
+  settings. The chip forgets everything without power.
+- **FIFOs** (`fifo.v`): 4 words each way per engine.
+- **Recorder** (`recorder.v`): saves every pin change with the time since the last one. 32 entries, trigger, prescaler.
+  This is our main difference from RP2040 PIO: record an unknown signal, work out the protocol, then speak it.
+- **Stream port** (in `io_core.v`): a socket for a plug-in block. Switched off in this chip (`HAS_STREAM = 0`).
+
+Program sizes in words (64 in total for both engines): i2c 41, i2s_rx 32, spi_cpha1 18, spi_cpha0 17, uart_rx 13,
+uart_tx 12, ws2812 12, jtag 12, ps2_rx 7. **So the program memory is the first real limit.**
+
+Things that are easy to get wrong:
+- An engine reads the next instruction while it runs the current one. Write programs only while the engine is stopped.
+- An engine sees an input change 2 clocks late. WAIT to pin change takes 4 clocks.
+- Pins of both engines are ORed together. Never give one pin to both engines.
+- Pin numbers 8 and up mean `ui` when reading and `uo` when writing. Only `uio` pins (0-7) can do open-drain.
+- DELAY n takes n + 1 clocks, n at most 8191.
+
+## 5. The voice part
+
+A detector for the words "yes" and "no". Guide: `docs/VOICE.md`. Nothing from it is in the competition chip.
+
+```
+microphone → engine 0 (i2s_rx.s) → stream port → voice block → register 0x03 → host
+```
+
+| Way | Where the AI runs | State |
+|-----|-------------------|-------|
+| 1 (recommended for the competition) | On the RP2350; the chip only reads the microphone | Chip side tested. RP2350 code not written |
+| 2 | On the same chip: `voice/rtl/voice_chip.v` | Works in simulation. No layout made. About 41% of the area (estimate) |
+| 3 | On another chip or FPGA | Idea only |
+
+Accuracy with speakers it never heard: 85% of "yes", 77% of "no", 38 false alarms in 822 one-second clips of other words.
+The training data (Google Mini Speech Commands) is not in the repo; the link is in `docs/VOICE.md`.
+
+## 6. How to run things
+
+The folder is called `jane street`; the space breaks `make`. **Always use the link `~/Documents/GitHub/tt-ioengine`.**
+
+| What | Command | Time |
+|------|---------|------|
+| Chip tests | `cd test && ./run_parallel.sh` (or `make`) | 15-30 s |
+| Assembler tests | `python -m pytest asm` | 1 s |
+| Voice tests (uses `~/.venvs/tt-voice`) | `voice/test/run.sh` | 4-7 min |
+| Local chip build, timing, precheck, gate tests | see `tools/README.md` | 1.5-2 h in all |
+
+On a new computer: install Icarus Verilog, then make the two environments (paths without spaces):
+
+```bash
+python3 -m venv ~/.venvs/tt-ioengine && ~/.venvs/tt-ioengine/bin/pip install -r test/requirements.txt
+```
+```bash
+python3 -m venv ~/.venvs/tt-voice && ~/.venvs/tt-voice/bin/pip install -r voice/requirements.txt
+```
+(`train.py` also needs `torch`.) If you clone into a folder without spaces, the link is not needed.
+
+## 7. What went wrong before, so nobody repeats it
+
+**Chip build** (the hardest part; settings in `src/config.json`):
+- **Wire load:** the tool assumed half of the real load, because the default leaves out the coupling between wires. So
+  it reported "no violations" while the routed layout was up to 4.6 ns too slow. `LAYERS_RC` now holds values measured
+  on our own layout. Do not remove it.
+- **Only a routed layout tells the truth about speed.** Look at `tools/timing.py`, at the slow condition. Reports from the
+  middle of the build show normal conditions only and look much better.
+- **Density 45 works.** At 52-56 the placer crashed or the wires were too crowded. At 72 and 80 there were over 2,000 overfull wiring
+  spots. 60 placed only with an extra setting (`PL_MAX_PHI_COEFFICIENT` 1.03), and that design was never routed to the end.
+- **Settings that did not help:** a wire-length limit (made it slower), `MAX_FANOUT_CONSTRAINT` (the cell library has its
+  own limit), a large hold margin (puts delay cells on slow paths), the default synthesis strategy `DELAY 4` (too many
+  wires; we use `AREA 0`).
+- **Wiring space is the limit, not cell area:** the process has only three metal layers for signals.
+- **Small leftovers:** 5 gates with slightly too much load, 20 slow signals at 125 °C. Hold is met by only 0.085 ns (on
+  top of 0.25 ns safety). The build accepts all of these.
+
+**Verilog and tests:**
+- A Verilog *function* that reads outside signals is not re-run when they change. Use `always @(*)`.
+- A synchronous reset gave false X values in gate-level simulation. We use the flip-flops' asynchronous reset pin.
+- Tests can pass and still miss bugs. We put 32 bugs into the design on purpose; 5 got through at first and led to new
+  tests. Do this for every new part: copy the repo, break one line, and check that a test fails.
+- After the engine rewrite, the old and new engine were run side by side on random programs (3.6 million cycles, 0
+  differences). Do the same after any change that should not alter behaviour.
+
+More: "Problems found" in `docs/AI_USAGE.md`, and `docs/VERIFICATION.md`.
+
+## 8. What is left
+
+**Must do (without these there is no valid entry)**
+1. Check the `gds` action on GitHub: jobs `gds`, `precheck` and `gl_test` must pass. The `viewer` job will probably fail
+   until the owner turns on GitHub Pages (repo Settings → Pages → Source: GitHub Actions). That is only the 3D picture.
+2. Owner: make sure you are signed up and have the submission form by email.
+3. Bring `io-engine` into `main` with a pull request, so visitors and judges see the real project.
+4. Read all docs once as a judge would. The write-up counts heavily.
+5. Submit before the deadline, not on the last day.
+
+**Should do (biggest gain for the judges)**
+
+6. **Use more of the area.** We use 29%, and they favour full designs. Ideas, best first:
+   - A larger program memory, using an SRAM macro (the competition page links an example). Removes our first real limit.
+     It changes the read timing of the engine, needs a new layout, and three readers now share the memory.
+   - Two more engines: more protocols at the same time.
+   - Small helper hardware that programs can use for USB and Ethernet: bit stuffing, line coding, clock recovery.
+   - A deeper recorder.
+   Wiring will be the problem, not cells. Build early, and keep the current layout as the safe version.
+7. **More protocols as programs** (cheap, no chip change): SWD, CAN, 1-Wire, SPI target, I2C target. Also a test that runs two
+   different protocols at once on the two engines.
+8. **Stretch: low-speed USB** (1.5 Mbit/s = 40 clocks per bit, looks possible). 10 Mbit Ethernet is only 6 clocks per bit
+   and probably needs helper hardware. Neither has been studied in detail.
+9. **Random and formal tests** for the engine. The page names both as methods they like.
+
+**Nice to have**
+
+10. **Real hardware.** The design needs about 7,570 logic cells on an iCE40, and the FPGA used by Tiny Tapeout's `fpga`
+    action (UP5K) has 5,280, so **it does not fit**. Use a larger FPGA (for example an ECP5 board), or build a small version
+    with one engine for the test.
+11. **Host code for the RP2350** (MicroPython): load a program, move data, read the recorder. Then a short demo video.
+12. Voice demo, way 1: the integer math of `voice/model/voice_model.py` on the RP2350.
+
+**Suggested plan (a proposal; the owner decides):** items 1-3 now. Choose the area work by Dec 28. Freeze `src/` by Jan 8,
+so there is time for the layout, gate-level tests and the write-up. Submit by Jan 15.
+
+**Open questions for the owner:** Did the submission form arrive? How much risk to take on a bigger chip in the time left?
+Is there an FPGA board, and which one? Is anyone else on the team?
+
+## 9. Where to read more
+
+| File | For |
+|------|-----|
+| `CLAUDE.md` | Rules, pin plan, commands |
+| `docs/ARCHITECTURE.md` | Blocks, pins, host link commands, registers, area |
+| `docs/ISA.md` | Every instruction, and the assembler |
+| `docs/VERIFICATION.md` | All tests, bugs put in on purpose, layout results |
+| `docs/DECISIONS.md` | Every design decision and why |
+| `docs/AI_USAGE.md` | How AI was used (required by the competition) |
+| `docs/VOICE.md` | The voice part |
+| `tools/README.md` | Local chip build |

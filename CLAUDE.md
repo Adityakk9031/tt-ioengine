@@ -7,6 +7,8 @@ Rules: https://blog.janestreet.com/protocol-emulator-asic-competition/
 The owner is new to Verilog: before writing each new module, explain it in simple words.
 Add short comments in the code. Keep it simple; no clever tricks.
 
+New session? Read `CONTEXT.md` first: what is done, what is left, and what went wrong before.
+
 ## Rules
 
 - Plain Verilog-2005 in `src/`. Every flop resets to a known value on `rst_n`.
@@ -36,6 +38,7 @@ Full details: `docs/ARCHITECTURE.md`.
 
 - `src/` chip RTL · `test/` cocotb tests and `tb.v` · `test/ref/uart_tx.v` step 1 UART (golden reference, not in the chip)
 - `asm/ioasm.py` assembler (+ `asm/test_ioasm.py`) · `programs/*.s` protocol programs
+- `tools/` scripts to build and check the chip layout locally (`tools/README.md`)
 - `docs/`: ISA, ARCHITECTURE, VERIFICATION, DECISIONS, AI_USAGE, info.md (datasheet)
 
 ## How to run the tests
@@ -67,7 +70,6 @@ source ~/.venvs/tt-voice/bin/activate && ~/Documents/GitHub/tt-ioengine/voice/te
 
 Done (Dec 23, 2026): steps 1-5, I2S / WS2812 / PS/2 / JTAG programs, stream port, voice block (in `voice/`),
 chip layout that meets 60 MHz in the worst case (settings in `src/config.json`, reasons in `docs/DECISIONS.md`).
-Next: push to GitHub and check that the `gds`, `docs` and `test` actions pass; try the design on an FPGA or
-the demo board; write the host code for the RP2350; submit before Jan 18, 2027 (AoE).
+Next: see "What is left" in `CONTEXT.md`. Submit before Jan 18, 2027 (AoE).
 
 After any change in `src/`, the layout must be built and checked again (timing in all three corners).
