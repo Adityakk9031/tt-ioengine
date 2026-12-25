@@ -1,42 +1,48 @@
 ![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
 
-# Tiny Tapeout Verilog Project Template
+# IO Engine: a programmable protocol emulator
 
-- [Read the documentation for project](docs/info.md)
+A small chip that can speak almost any slow-to-medium digital protocol, because the protocols are
+programs, not hardware. Made for the [Jane Street protocol emulator competition](https://blog.janestreet.com/protocol-emulator-asic-competition/)
+on Tiny Tapeout (IHP CMOS5L, 8x4 tiles, 60 MHz).
 
-## What is Tiny Tapeout?
+- **Two engines** run tiny programs, one instruction per clock, so pin timing is exact to 16.7 ns.
+- **A recorder** logs pin changes with timestamps: capture an unknown signal, work out the protocol,
+  then load a program that speaks it. (RP2040 PIO has no such thing.)
+- **A 4-pin host link** loads programs and moves data. New protocols need no new chip.
 
-Tiny Tapeout is an educational project that aims to make it easier and cheaper than ever to get your digital and analog designs manufactured on a real chip.
+## Protocols so far
 
-To learn more and get started, visit https://tinytapeout.com.
+| Program | Protocol | Words | Tested against |
+|---------|----------|-------|----------------|
+| `uart_tx.s`, `uart_rx.s` | UART, 9600 and 115200 baud | 12, 13 | A hard-wired UART, edge for edge; senders 2% fast and slow |
+| `spi_cpha0.s`, `spi_cpha1.s` | SPI modes 0-3, up to 7.5 MHz | 17, 18 | Python SPI device |
+| `i2c.s` | I2C 100 / 400 kHz, clock stretching | 41 | Fake I2C sensor, spec timing limits |
+| `i2s_rx.s` | I2S microphone, 16 kHz | 32 | Python microphone |
+| `ws2812.s` | WS2812 / NeoPixel LEDs | 12 | Datasheet pulse widths |
+| `ps2_rx.s` | PS/2 keyboard | 7 | Python keyboard |
+| `jtag.s` | JTAG controller, 3.75 MHz | 12 | Python chip with the full TAP state machine |
 
-## Set up your Verilog project
+The last four were written after the instruction set was finished, without adding anything to the hardware.
 
-1. Add your Verilog files to the `src` folder.
-2. Edit the [info.yaml](info.yaml) and update information about your project, paying special attention to the `source_files` and `top_module` properties. If you are upgrading an existing Tiny Tapeout project, check out our [online info.yaml migration tool](https://tinytapeout.github.io/tt-yaml-upgrade-tool/).
-3. Edit [docs/info.md](docs/info.md) and add a description of your project.
-4. Adapt the testbench to your design. See [test/README.md](test/README.md) for more information.
+## Read more
 
-The GitHub action will automatically build the ASIC files using [LibreLane](https://www.zerotoasiccourse.com/terminology/librelane/).
+- [How it works: blocks, pins, host link, registers](docs/ARCHITECTURE.md)
+- [Instruction set](docs/ISA.md) and the assembler, `asm/ioasm.py`
+- [Verification: what is tested, and which bugs the tests catch](docs/VERIFICATION.md)
+- [Design decisions and why](docs/DECISIONS.md)
+- [Voice demo: a word detector that plugs into the chip's stream port](docs/VOICE.md) (not in the chip)
+- [How AI was used](docs/AI_USAGE.md)
+- [Datasheet text](docs/info.md)
 
-## Enable GitHub actions to build the results page
+## Run the tests
 
-- [Enabling GitHub Pages](https://tinytapeout.com/faq/#my-github-action-is-failing-on-the-pages-part)
+Needs Icarus Verilog and Python 3.11 or newer. The path must not contain spaces.
 
-## Resources
+```bash
+pip install -r test/requirements.txt
+cd test && make            # or ./run_parallel.sh
+python -m pytest ../asm
+```
 
-- [FAQ](https://tinytapeout.com/faq/)
-- [Digital design lessons](https://tinytapeout.com/digital_design/)
-- [Learn how semiconductors work](https://tinytapeout.com/siliwiz/)
-- [Join the community](https://tinytapeout.com/discord)
-- [Build your design locally](https://www.tinytapeout.com/guides/local-hardening/)
-
-## What next?
-
-- [Submit your design to the next shuttle](https://app.tinytapeout.com/).
-- Edit [this README](README.md) and explain your design, how it works, and how to test it.
-- Share your project on your social network of choice:
-  - LinkedIn [#tinytapeout](https://www.linkedin.com/search/results/content/?keywords=%23tinytapeout) [@TinyTapeout](https://www.linkedin.com/company/100708654/)
-  - Mastodon [#tinytapeout](https://chaos.social/tags/tinytapeout) [@matthewvenn](https://chaos.social/@matthewvenn)
-  - X (formerly Twitter) [#tinytapeout](https://twitter.com/hashtag/tinytapeout) [@tinytapeout](https://twitter.com/tinytapeout)
-  - Bluesky [@tinytapeout.com](https://bsky.app/profile/tinytapeout.com)
+License: Apache 2.0, see [LICENSE](LICENSE).

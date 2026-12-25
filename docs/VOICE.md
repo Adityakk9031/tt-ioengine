@@ -1,0 +1,101 @@
+# The voice part: how it works and how it plugs in
+
+The voice part listens to a microphone and says which word it heard: "yes", "no", or nothing.
+It lives in `voice/`. **Nothing from `voice/` is in the competition chip (`src/`)**: the chip has a
+small "socket" (the stream port), which is switched off there.
+
+## The idea in one picture
+
+```
+microphone ──I2S──► engine 0 ──PUSH──► stream port ──► voice block ──► result register
+                    i2s_rx.s           (the socket)    ear→brain→judge       │
+                                                                             ▼
+                                                      host reads register 0x03 over the host link
+```
+
+The microphone speaks I2S. No I2S hardware was ever designed into this chip: it is just a
+32-word program (`programs/i2s_rx.s`). That is the point of a programmable I/O chip.
+
+## Three ways to use it
+
+| Way | What runs the AI | Needs | State |
+|-----|------------------|-------|-------|
+| 1. Host runs the AI | The board's RP2350 | The competition chip as it is. Engine 0 runs `i2s_rx.s`; the host reads the samples from the FIFO and runs `voice_model.py`'s integer math in C | Microphone path tested. C version for the RP2350 not written |
+| 2. AI on the same chip | `voice_block.v` in the stream port | A different chip build: `voice/rtl/voice_chip.v` as the top module | Built and tested in simulation |
+| 3. AI on another chip or FPGA | A copy of `voice_block.v` elsewhere | A program that sends the samples on, e.g. over SPI | Idea only |
+
+For the competition, use way 1 as the demo: it needs no change to the chip.
+
+## The stream port (the socket)
+
+Five signals between `src/io_core.v` and a plug-in block:
+
+| Signal | Direction | Meaning |
+|--------|-----------|---------|
+| `st_valid` | chip → block | a word is ready |
+| `st_data[15:0]` | chip → block | the word |
+| `st_ready` | block → chip | the block can take it. The word moves when valid and ready are both 1 |
+| `st_ctrl[7:0]` | chip → block | free settings bits (voice block: bit 0 = forget everything) |
+| `st_result[15:0]` | block → chip | the answer |
+
+If the block is busy, the engine simply waits in `PUSH`, exactly as it does for a full FIFO.
+The host uses two registers (they read 0 when the port is off, `HAS_STREAM = 0`):
+
+| Addr | Name | Bits |
+|------|------|------|
+| 0x02 | STREAM_CTRL | [0] on, [1] which engine feeds the block, [15:8] `st_ctrl` |
+| 0x03 | STREAM_RESULT (r) | `st_result`. Voice block: [15:8] number of words heard, [1:0] last word (1 yes, 2 no) |
+
+Any other block with these five signals can use the same socket.
+
+## Inside the voice block
+
+| File | Part | What it does |
+|------|------|--------------|
+| `voice_features.v` | ear | 16 filters from 150 Hz to 4 kHz, like the bars of a music equalizer. Every 32 ms: 16 loudness numbers |
+| `voice_net.v` | brain | 32 small neurons that remember the last fraction of a second. Scores "other", "yes", "no". One multiplier |
+| `voice_block.v` | judge | A word must win for 3 frames in a row (0.1 s). Then it rests for half a second |
+| `voice_rom.v` | memory | The trained numbers. Written by `export_rom.py`, do not edit |
+
+## How to use it from the host
+
+1. Load `i2s_rx.s` into engine 0 (with its `.config` settings).
+2. Write 1 to register 0x02 (port on, engine 0).
+3. Write 1 to CTRL (0x01). The microphone clock starts.
+4. Read register 0x03 now and then. If the top byte changed, there is a new word in the low bits.
+
+Microphone wiring (e.g. INMP441 or ICS-43434): SCK uo[1], WS uo[2], SD ui[3], L/R pin to GND, 3.3 V.
+
+## How good is it?
+
+Trained on Google's Mini Speech Commands (8 words, 8000 one-second clips). Measured with
+`evaluate.py`: clips glued into long streams, speakers never heard in training.
+
+| Test speakers | Result |
+|---------------|--------|
+| "yes" heard | 104 of 122 (85%) |
+| "no" heard | 111 of 144 (77%) |
+| yes/no mixed up | 7 of 266 |
+| False alarms while 6 other words are spoken | 38 in 822 one-second clips (4.6%) |
+| False alarms in plain noise | 1 in 320 seconds |
+
+This is a demo, not a product. "No" sounds like "go", which is one of the other words.
+The test speakers were looked at twice: once for a first version, once for this one. All choices
+between versions were made with separate validation speakers.
+
+## Rebuild it
+
+```bash
+source ~/.venvs/tt-voice/bin/activate     # python with numpy, torch, cocotb, pytest
+python voice/model/train.py    <folder>/mini_speech_commands    # about 3 minutes
+python voice/model/evaluate.py <folder>/mini_speech_commands    # sets the margin, prints the table
+python voice/model/export_rom.py
+python voice/model/make_clips.py <folder>/mini_speech_commands
+voice/test/run.sh                                               # about 4 minutes
+```
+Data: http://storage.googleapis.com/download.tensorflow.org/data/mini_speech_commands.zip
+
+To teach it other words, change `LABEL` in `train.py` and run the same steps.
+
+The three short recordings in `voice/test/clips.npz` come from Speech Commands by Pete Warden /
+Google, licensed CC BY 4.0 (https://arxiv.org/abs/1804.03209); they were cut and joined.

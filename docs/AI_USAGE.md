@@ -1,0 +1,25 @@
+# How AI was used
+
+The competition asks entrants to describe how they used AI tools. This is a running log.
+
+Tool: Claude Code (Claude Opus 5.5, later Opus 5.6), used as a pair programmer. The owner gives each
+step as a prompt, reviews the explanation and the code, and runs/reads the tests and waveforms.
+
+| Date       | Step | What the AI did | What the human did |
+|------------|------|-----------------|--------------------|
+| 2026-12-18 | 0 | Read the competition rules. Created the GitHub repo from the Tiny Tapeout IHP template, installed Icarus Verilog + cocotb, ran the template test. Wrote CLAUDE.md, ISA.md (v0 draft), DECISIONS.md, this file. Set info.yaml (8x4, 60 MHz, top module). | Wrote the project plan, the ISA list, and the rules for the AI. Chose repo name and visibility. |
+| 2026-12-18 | 1 | Wrote the UART TX test (Python receiver) first, then `src/uart_tx.v` and wired it to the top module. Ran tests until they passed (5/5). Checked the tests are real by breaking the design on purpose 3 ways (wrong divider, rotated bits, TX not reset); every break was caught. | Reviewing the code, the test results and the waveform. |
+| 2026-12-18 | 2-5 | Designed the engine, ISA v1, host link, FIFOs and recorder; wrote the assembler (`asm/ioasm.py`) with its unit tests, the protocol programs (`programs/*.s`), the Python device models (SPI peripheral, fake I2C sensor, UART), all cocotb tests and the RTL. Ran Yosys for an area estimate. Broke the design on purpose 12 ways to check the tests catch bugs. | Asked for all steps at once ("complete all steps"); reviewing. |
+| 2026-12-23 | Voice, protocols, chip build | Wrote four new protocol programs and their device models, the stream port, and the voice part (Python model, training, Verilog, tests). Ran the official Tiny Tapeout build locally in Docker, found why it missed 60 MHz, rewrote the engine's instruction fetch and tuned the build settings until the worst case passed. | Asked for everything to be completed, built and tested, and for an explanation of how the voice part plugs in; reviewing. |
+
+## Problems found while building (honest log)
+
+- Assembler: a label `bit:` silently replaced `.define BIT` (names are not case-sensitive), so DELAYs got the wrong length. Found by checking the assembled words by hand; the assembler now rejects such clashes.
+- `uart_rx.s` at 9600 baud needed a DELAY of 9372, above the 8191 limit. The assembler caught it; the program now uses two DELAYs.
+- Test bench: cancelling a cocotb task that waits on `First(...)` of two signals failed in cocotb 2.1. Fixed by giving each bus one 2-bit wire in `tb.v`.
+- Recorder test decoder (Python) took the time from arming to the first edge as a bit width. Fixed in the test; the RTL was right.
+- Engine: two instructions in a row with the same MOV source could use a stale value in simulation (see VERIFICATION.md). Found while re-reading the code, not by the tests; a test was added.
+- `i2s_rx.s`: the first sample was one bit off, because the first WS change came without a clock edge. Found by the microphone test.
+- Voice training: the first network reached only 65% (it was graded at the end of the clip, after it had forgotten the word).
+- Chip build: the default settings left the router stuck; gate-level simulation showed X values after reset; worst-case timing missed by up to 4.6 ns. The AI first tried several settings that did not help (one, a wire-length limit, made it worse) before it compared the tool's wire estimates with the finished layout and found them half as large as the real loads. All explained in DECISIONS.md and VERIFICATION.md.
+- The AI first said the design had 8 ns to spare. That was at typical conditions only; the worst-case report corrected it.

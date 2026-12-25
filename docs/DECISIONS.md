@@ -1,0 +1,48 @@
+# Design decisions
+
+One line per decision: what, and why. Newest at the bottom.
+
+- 8x4 tiles: the maximum allowed; winners get a full 8x4 slot anyway, so use the area.
+- 60 MHz clock: the demo board's RP2350 makes exactly 60 MHz, and Tiny Tapeout confirmed it is OK.
+- `CLOCK_PERIOD` in `src/config.json` set to 16.6 ns (was 20 ns): timing must close at 60 MHz (16.67 ns), with a little margin.
+- Synchronous reset (`if (!rst_n)` inside `always @(posedge clk)`): simplest style, and what Tiny Tapeout examples use.
+- Host link = 4-pin SPI target (SCK, CS_N, MOSI on ui[2:0], MISO on uo[0]): the RP2350 has hardware SPI and it needs only 4 pins.
+- Bidirectional `uio` pins used for I2C: they are the only pins with an output enable, which open-drain needs.
+- UART TX baud set by a "clocks per bit" number (60 MHz / baud), not fixed: one module covers every baud rate.
+- 115200 baud uses 521 clocks per bit (exact would be 520.83): error is +0.03%, far inside UART's ~2% tolerance.
+- Step 1 test hooks (ui[3] send, ui[4] baud select, uio[7:0] data, uo[2] busy): the only way to drive the hard-wired UART from real pins before the engines and host link exist. Temporary.
+- Inputs from pins go through 2 flip-flops (synchronizer) before use: pins change at any time, and one flop alone can go metastable.
+- `uart_tx` accepts a new byte in the cycle right after the stop bit ends: back-to-back bytes have only a 1-clock gap.
+- Hard-wired UART moved out of the chip into `test/ref/uart_tx.v`: its step-1 pins are needed by the host link and engines, and it is more useful as a golden reference that the engine's `uart_tx.s` must match edge for edge.
+- Two engines, one shared 64 x 16 program memory: Yosys estimate is ~40-45% of 8x4, so the second engine fits; sharing memory lets one engine use a long program and the other a short one.
+- Program memory in flip-flops (not SRAM) for now: simplest to build and test; SRAM can replace it later behind the same ports if more words are needed.
+- One instruction per cycle, no pipeline: timing in programs is exact and easy to count (every program comment shows its cycle math).
+- No clock divider per engine: DELAY (up to 8192 cycles) and X/Y loops give every rate we need (9600 baud = 6250 cycles per bit) and save area.
+- 16-bit OSR/ISR (not 32 like RP2040 PIO): enough for 8-bit protocols plus flag bits, half the flops.
+- SET PINS/PINDIRS has a 4-bit mask: lets a program toggle SCK or SCL alone without a side-set feature.
+- OUT can write pin directions: open-drain data (I2C SDA) is sent by switching the direction, value always 0.
+- Pin numbers 8..14 mean uo[1..7] for writing and 8..12 mean ui[3..7] for reading: every pin number is useful, and RX/TX pairs can share a group number.
+- Pins from both engines are ORed: simplest combine logic; the host must not give the same pin to both engines.
+- Stopping an engine resets it and releases its pins: a safe, known state the host can always return to.
+- Host link = SPI mode 0 target, command + argument + data bytes: the RP2350 has hardware SPI, and one format covers program, registers, FIFOs and recorder.
+- FIFOs 4 words deep each way: small, and enough because the host polls STATUS; PUSH/PULL block, so no data is lost.
+- Recorder entry = 8 pins + 16-bit time since the last entry, with a prescaler and 0xFFFF marker entries: short entries, any gap length, exact timing.
+- Recorder buffer = 32 entries in flops, host reads while recording, stops when full: never silently drops entries in the middle.
+- Recorder can watch the chip's own outputs: lets the host check a new program without external equipment.
+- Two DELAYs in uart_rx.s for 1.5 bit times: one DELAY is at most 8191 cycles, and 9600 baud needs 9373.
+- Source multiplexers in the engine use `always @(*)`, not functions that read outside signals: simulators do not re-run such functions when the signals change, so simulation could differ from the chip.
+- The design moved from `project.v` to `io_core.v`; `project.v` is only the pin wrapper: a plug-in block can then sit next to the same, unchanged core.
+- Stream port = 5 signals with valid/ready, chosen by a parameter that is 0 in this chip: the socket exists and is tested, but costs almost nothing here.
+- While the plug-in block is busy the engine sees "FIFO full": PUSH already knows how to wait, so no new instruction is needed.
+- New protocols (I2S, WS2812, PS/2, JTAG) are programs only: shows the chip can do things it was not designed for.
+- Voice: filters + small recurrent network, integers only, one multiplier each: a sample comes every 3750 clocks, so there is time to do one step at a time.
+- Voice: loudness minus 128, not minus 96: centred numbers train much better (88% -> 94% on validation clips).
+- Voice: trained on the judge's own rule (win 3 frames in a row) instead of the last quarter second: raised validation accuracy from 65% to over 90%.
+- Voice: 32 neurons, not 48: 48 was not better in streaming.
+- `SYNTH_STRATEGY` = `AREA 0` in `src/config.json` (the default aims for speed, `DELAY 4`): speed is not the problem at typical conditions, and 16% fewer cells took the wiring from 6,129 overfull spots to 0. With the default, the router got stuck on one last violation.
+- Asynchronous reset (`always @(posedge clk or negedge rst_n)`) with a 2-flop synchronizer in `io_core.v`, replacing the synchronous reset chosen at the start: the cell library's flip-flops have a reset pin anyway, so this removes about 9% of the area, resets even without a clock, and removes unknown (X) values in gate-level simulation.
+- The engine reads the next instruction from program memory while it runs the current one (instruction register `instr`): doing both in the same clock was up to 4.6 ns too slow in the worst case. Programs keep exactly the same timing; checked against the old engine on 3.6 million random cycles with 0 differences. This replaces "no pipeline" above.
+- `LAYERS_RC` in `src/config.json` gives the tool our own measured wire load (0.17-0.18 fF/um, against 0.09 by default): the default leaves out the coupling between neighbouring wires, so timing repair stopped too early and routed layouts missed 60 MHz by up to 4.6 ns.
+- Timing repair aims for 3.5 ns to spare before routing and 2 ns when the wire routes are planned: with true wire loads this only makes a few gates stronger, and leaves 1.85 ns after routing in the worst case.
+- Placement density 45: at 50-60 the placer sometimes fails, and at 72-80 the wiring gets too crowded (over 2,000 overfull spots, against 0).
+- No limit on wire length: a 0.4 mm limit added 1,300 buffers and made the wires slower, not faster.

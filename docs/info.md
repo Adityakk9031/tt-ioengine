@@ -9,12 +9,30 @@ You can also include images in this folder and reference them in the markdown. E
 
 ## How it works
 
-Explain how your project works
+IO Engine is a programmable I/O chip ("protocol emulator"). Two small engines run short programs
+(16-bit instructions, one per clock at 60 MHz) from a shared 64-word program memory. The programs
+set, read and wait on pins with exact timing, so the same chip can speak UART, SPI (all 4 modes)
+and I2C (open-drain, 100/400 kHz). New protocols can be added after fabrication: I2S microphones,
+WS2812 LEDs, PS/2 keyboards and JTAG were added as programs only, without adding anything to the hardware.
+
+A recorder logs pin changes with timestamps (8 pins, 16-bit time per entry, prescaler, trigger
+pattern), so an unknown signal can be captured and decoded, then emulated.
+
+The chip remembers nothing when powered off. The board's microcontroller loads programs and
+settings over a 4-pin SPI host link (ui[0] SCK, ui[1] CS_N, ui[2] MOSI, uo[0] MISO, mode 0,
+up to about 6 MHz) and moves data through small FIFOs.
+
+Details: `docs/ARCHITECTURE.md` (pins, host link commands, registers) and `docs/ISA.md`.
 
 ## How to test
 
-Explain how to use your project
+1. From the RP2350, read register 0x00 over the host link: it must return 0x1E01.
+2. Assemble `programs/uart_tx.s` (`python asm/ioasm.py programs/uart_tx.s`), write it with command
+   0x01 at address 0, set engine 0 registers (pin settings from the program's `.config`), then write
+   1 to CTRL (0x01).
+3. Write bytes to engine 0 with command 0x05: they come out of uo[1] at 115200 baud.
 
 ## External hardware
 
-List external hardware used in your project (e.g. PMOD, LED display, etc), if any
+- I2C: pull-up resistors (e.g. 4.7 kΩ to 3.3 V) on the uio pins used for SDA and SCL.
+- Any UART / SPI / I2C device to talk to, on a Pmod.

@@ -13,15 +13,35 @@
 
   "//": "PL_TARGET_DENSITY_PCT - You can increase this if Global Placement fails with error GPL-0302.",
   "//": "Users have reported that values up to 80 worked well for them.",
-  "PL_TARGET_DENSITY_PCT": 60,
+  "PL_TARGET_DENSITY_PCT": 45,
 
   "//": "CLOCK_PERIOD - Increase this in case you are getting setup time violations.",
   "//": "The value is in nanoseconds, so 20ns == 50MHz.",
-  "CLOCK_PERIOD": 20,
+  "CLOCK_PERIOD": 16.6,
+
+  "//": "SYNTH_STRATEGY - Small area instead of maximum speed: at typical conditions the design has 6 ns to spare,",
+  "//": "and fewer cells and wires make routing much easier (the IHP CMOS5L process has few metal layers).",
+  "SYNTH_STRATEGY": "AREA 0",
+
+  "//": "LAYERS_RC - Real wire load per um (resistance in kOhm, capacitance in pF), measured on our own finished",
+  "//": "layout. The default leaves out the coupling between neighbouring wires, which is half of the load, so",
+  "//": "the timing repair thought that slow paths were fine.",
+  "LAYERS_RC": {"*": {
+    "Metal2": {"res": 0.000515, "cap": 0.000172},
+    "Metal3": {"res": 0.000515, "cap": 0.000183},
+    "Metal4": {"res": 0.000515, "cap": 0.000165}
+  }},
+
+  "//": "Timing repair: aim for time to spare (in ns) in the worst case (125 C, 1.08 V), first before routing and",
+  "//": "again when the wire routes are planned. The routed layout then has 1.85 ns to spare at 60 MHz.",
+  "PL_RESIZER_SETUP_SLACK_MARGIN": 3.5,
+  "RUN_POST_GRT_DESIGN_REPAIR": 1,
+  "RUN_POST_GRT_RESIZER_TIMING": 1,
+  "GRT_RESIZER_SETUP_SLACK_MARGIN": 2.0,
 
   "//": "Hold slack margin - Increase them in case you are getting hold violations.",
   "PL_RESIZER_HOLD_SLACK_MARGIN": 0.1,
-  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.05,
+  "GRT_RESIZER_HOLD_SLACK_MARGIN": 0.1,
 
   "//": "RUN_LINTER, LINTER_INCLUDE_PDK_MODELS - Disabling the linter is not recommended!",
   "RUN_LINTER": 1,

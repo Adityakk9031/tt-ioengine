@@ -1,0 +1,144 @@
+# Architecture
+
+IO Engine is a programmable I/O chip. Two small engines run short programs that toggle and read
+pins with exact timing, so the same chip can speak UART, SPI, I2C, or a protocol it was never
+designed for. A recorder logs pin changes with timestamps, for reverse engineering unknown signals.
+
+Tiny Tapeout IHP CMOS5L, 8x4 tiles, 60 MHz clock. All state is lost at power-off: the board's
+microcontroller (RP2350) loads programs over the host link after every reset.
+
+```
+            ui[0..2], uo[0]                         ui[3..7], uo[1..7], uio[0..7]
+                 │                                              ▲ │
+          ┌──────▼──────┐   settings, program words             │ │ 2-flop
+          │ spi_target  │──────────┐                            │ ▼ synchronizer
+          │ host_link   │◄──┐      ▼                       ┌────┴──────────┐
+          └──┬───────▲──┘   │  ┌──────────┐   instr       │ pin combine   │
+     FIFO x4 │       │      │  │ prog_mem │──────────┐    │ (OR of both   │
+     words   ▼       │      │  │ 64 x 16  │──────┐   │    │  engines)     │
+          ┌─────┐ ┌─────┐   │  └──────────┘      ▼   ▼    └──▲────────▲───┘
+          │ tx  │ │ rx  │   │               ┌─────────┐ ┌─────────┐   │
+          │FIFOs│ │FIFOs│   │               │engine 0 │ │engine 1 │───┘
+          └──┬──┘ └──▲──┘   │               └─────────┘ └─────────┘
+             └──────►engines│
+                            │  ┌──────────┐  watches inputs or outputs
+                            └──│ recorder │◄─────────────────────────
+                               │ 32 x 24  │
+                               └──────────┘
+```
+
+## Blocks
+
+| File | What it is |
+|------|------------|
+| `src/project.v` | Tiny Tapeout top module: only the pin wrapper |
+| `src/io_core.v` | The whole design: input synchronizer, wiring, combines the two engines' pins, stream port |
+| `src/spi_target.v` | Byte-level SPI target (mode 0) for the host link, with input synchronizers |
+| `src/host_link.v` | Command decoder and all settings registers |
+| `src/prog_mem.v` | 64 x 16-bit program memory (flip-flops), 1 write port, 3 read ports |
+| `src/engine.v` | The engine (instruction set: `docs/ISA.md`) |
+| `src/fifo.v` | Small FIFO: 4 x 16 bit between host and engines, 32 x 24 bit in the recorder |
+| `src/recorder.v` | Pin-change recorder with trigger and prescaler |
+| `test/ref/uart_tx.v` | Step 1 hard-wired UART. Not in the chip: a golden reference for the tests |
+
+## Pins
+
+| Pin       | Use |
+|-----------|-----|
+| ui[0]     | HOST_SCK  (host link, SPI mode 0, up to ~6 MHz) |
+| ui[1]     | HOST_CS_N |
+| ui[2]     | HOST_MOSI |
+| uo[0]     | HOST_MISO |
+| ui[3..7]  | engine pins 8..12 when reading |
+| uo[1..7]  | engine pins 8..14 when writing |
+| uio[0..7] | engine pins 0..7, read and write (direction set by the engines; open-drain possible) |
+
+So "pin 8" means ui[3] for `IN`/`WAIT` and uo[1] for `SET`/`OUT`. This lets a program use the same
+group number for a receive pin and a transmit pin. Only uio pins can be both, and only uio pins
+have an output enable, so I2C (open-drain) must use uio pins with pull-ups on the board.
+
+Example placements used by the programs in `programs/`:
+UART TX uo[1], RX ui[3]; SPI SCK uo[1], MOSI uo[2], CS uo[3], MISO ui[3]; I2C SDA uio[0], SCL uio[1];
+I2S microphone SCK uo[1], WS uo[2], SD ui[3]; WS2812 LEDs uo[1]; PS/2 DATA uio[2], CLK uio[3];
+JTAG TCK uo[1], TMS uo[2], TDI uo[3], TDO ui[3].
+
+## Host link protocol
+
+SPI mode 0, highest bit first, one command per CS-low. Byte 1 = command, byte 2 = argument,
+then data. 16-bit words go high byte first.
+
+| Cmd  | Name       | Argument | Data |
+|------|------------|----------|------|
+| 0x01 | WRITE_PROG | address  | words to write (address goes up by 1) |
+| 0x02 | READ_PROG  | address  | send 2 dummy bytes per word to read |
+| 0x03 | WRITE_REG  | register | values to write (register goes up by 1) |
+| 0x04 | READ_REG   | register | send 2 dummy bytes per value |
+| 0x05 | FIFO_WRITE | engine   | words for that engine (dropped if its FIFO is full) |
+| 0x06 | FIFO_READ  | engine   | send 2 dummy bytes per word (check STATUS first) |
+| 0x07 | REC_READ   | 0        | send 3 dummy bytes per entry: pins, time high, time low |
+
+Inputs are synchronized, so the reply byte for a read is prepared within a few 60 MHz cycles;
+SCK up to about 6 MHz works (tested at 1.5, 3.75 and 6 MHz).
+
+## Registers
+
+| Addr | Name | Bits |
+|------|------|------|
+| 0x00 | ID (r) | 0x1E01 |
+| 0x01 | CTRL | [0] run engine 0, [1] run engine 1. Stopping an engine resets it to its start address and releases its pins |
+| 0x02 | STREAM_CTRL | Reads 0 in this chip. With a plug-in block: [0] on, [1] which engine, [15:8] settings for the block |
+| 0x03 | STREAM_RESULT (r) | Reads 0 in this chip. With a plug-in block: its answer |
+| 0x10 / 0x20 | E*n*_START | [5:0] start address |
+| 0x11 / 0x21 | E*n*_PINCFG | [3:0] out_base, [7:4] set_base, [11:8] in_base, [15:12] jmp_pin |
+| 0x12 / 0x22 | E*n*_SHIFT | [0] out_msb, [1] in_msb |
+| 0x13 / 0x23 | E*n*_CRCPOLY | CRC polynomial |
+| 0x14 / 0x24 | E*n*_STATUS (r) | [2:0] words waiting for the engine, [6:4] words waiting for the host, [13:8] PC |
+| 0x15–0x17 / 0x25–0x27 | E*n*_X, _Y, _CRC (r) | debug view of the registers |
+| 0x40 | REC_CTRL | [0] run (writing 1 clears and arms), [1] watch outputs (1) or inputs (0), [7:4] prescale, [11:8] first watched pin |
+| 0x41 | REC_TRIG | [7:0] mask, [15:8] value |
+| 0x42 | REC_STATUS (r) | [5:0] entries waiting, [8] armed, [9] recording, [10] full (stopped) |
+
+## Recorder
+
+Watches 8 consecutive pins (inputs, or the chip's own outputs). After arming, it waits until
+`(pins & mask) == value`, saves the pin state with time 0, then saves one entry per change:
+the new pin state and the number of ticks since the previous entry (a tick = 2^prescale cycles,
+so 16.7 ns up to 546 µs). If nothing changes for 65535 ticks it saves a marker entry with the same
+pins and time 0xFFFF, so long gaps are kept. The host reads entries while it records; if the
+32-entry buffer fills, recording stops and REC_STATUS shows "full".
+
+What this gives over RP2040 PIO: the recorder captures an unknown signal with exact timing without
+writing any program; the host can work out the protocol (e.g. the baud rate) and then load a program
+that speaks it. It can also watch the chip's own outputs to check a new program.
+
+## Stream port (socket for a plug-in block)
+
+`io_core.v` has a small valid/ready port: an engine's `PUSH` words can go to a block next to the
+core instead of to the host, and the host can read the block's 16-bit answer. In the competition
+chip it is switched off (`HAS_STREAM = 0`), so the synthesizer removes it. `docs/VOICE.md` shows
+it in use: a microphone program feeds a small voice detector.
+
+## Timing notes
+
+- Inputs: 2-cycle synchronizer delay (33 ns). WAIT to pin change: 4 cycles.
+- While an engine runs one instruction, it already reads the next one from program memory. So write
+  programs only while the engine is stopped.
+- Reset (`rst_n`) acts at once, without a clock, and ends on a clock edge.
+- Each engine instruction takes 1 cycle; protocol timing is set with DELAY and counted exactly
+  in the programs (see the comments in `programs/*.s`).
+- Engines write their pins from registers, so all pin changes line up with clock edges.
+
+## Area and speed
+
+From the finished Tiny Tapeout layout (Dec 2026):
+
+| | |
+|---|---|
+| Area used | 29% of the 8x4 tiles (0.35 of 1.21 mm²) |
+| Flip-flops | 2,670 |
+| Logic gates | about 11,700, plus about 6,200 buffers added by the tools for timing and the clock |
+| Spare time at 60 MHz | 1.85 ns in the worst case (125 °C, 1.08 V); 7.3 ns at normal conditions |
+| Power | about 13 mW (tool estimate) |
+
+The largest parts are the program memory (1,024 flip-flops) and the recorder buffer (768). The area
+is not the limit: the process has only three metal layers for signals, so wiring space is.
