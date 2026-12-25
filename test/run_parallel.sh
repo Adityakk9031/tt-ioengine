@@ -10,7 +10,7 @@ rm -rf par && mkdir par
 for m in "${mods[@]}"; do
   mkdir -p "par/$m"
   # Each run sees the real tests, sources and reference files through links.
-  for f in *.py *.v ref Makefile; do ln -s "../../$f" "par/$m/$f"; done
+  for f in *.py *.v ref sram_model Makefile; do ln -s "../../$f" "par/$m/$f"; done
   ( cd "par/$m" && make SRC_DIR="$PWD/../../../src" COCOTB_TEST_MODULES="$m" "GATES=$GATES" > log.txt 2>&1 ) &
 done
 wait

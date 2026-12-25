@@ -23,7 +23,7 @@ microcontroller (RP2350) loads programs over the host link after every reset.
              └──────►engines│
                             │  ┌──────────┐  watches inputs or outputs
                             └──│ recorder │◄─────────────────────────
-                               │ 32 x 24  │
+                               │ 32 + 1024│
                                └──────────┘
 ```
 
@@ -39,6 +39,8 @@ microcontroller (RP2350) loads programs over the host link after every reset.
 | `src/engine.v` | The engine (instruction set: `docs/ISA.md`) |
 | `src/fifo.v` | Small FIFO: 4 x 16 bit between host and engines, 32 x 24 bit in the recorder |
 | `src/recorder.v` | Pin-change recorder with trigger and prescaler |
+| `src/rec_buffer.v` | The recorder's buffer: the 32-entry FIFO, and behind it a 1024-entry SRAM macro |
+| `src/sram_bb.v` | Pin list of the SRAM macro for the chip tools (the macro itself comes from the PDK) |
 | `test/ref/uart_tx.v` | Step 1 hard-wired UART. Not in the chip: a golden reference for the tests |
 
 ## Pins
@@ -94,9 +96,10 @@ SCK up to about 6 MHz works (tested at 1.5, 3.75 and 6 MHz).
 | 0x13 / 0x23 | E*n*_CRCPOLY | CRC polynomial |
 | 0x14 / 0x24 | E*n*_STATUS (r) | [2:0] words waiting for the engine, [6:4] words waiting for the host, [13:8] PC |
 | 0x15–0x17 / 0x25–0x27 | E*n*_X, _Y, _CRC (r) | debug view of the registers |
-| 0x40 | REC_CTRL | [0] run (writing 1 clears and arms), [1] watch outputs (1) or inputs (0), [7:4] prescale, [11:8] first watched pin |
+| 0x40 | REC_CTRL | [0] run (writing 1 clears and arms), [1] watch outputs (1) or inputs (0), [2] deep: use the SRAM too (1056 entries, not 32), [7:4] prescale, [11:8] first watched pin |
 | 0x41 | REC_TRIG | [7:0] mask, [15:8] value |
-| 0x42 | REC_STATUS (r) | [5:0] entries waiting, [8] armed, [9] recording, [10] full (stopped) |
+| 0x42 | REC_STATUS (r) | [5:0] entries the host can read now (0..32), [8] armed, [9] recording, [10] full (stopped) |
+| 0x43 | REC_COUNT (r) | [10:0] all entries waiting (0..1056) |
 
 ## Recorder
 
@@ -105,7 +108,17 @@ Watches 8 consecutive pins (inputs, or the chip's own outputs). After arming, it
 the new pin state and the number of ticks since the previous entry (a tick = 2^prescale cycles,
 so 16.7 ns up to 546 µs). If nothing changes for 65535 ticks it saves a marker entry with the same
 pins and time 0xFFFF, so long gaps are kept. The host reads entries while it records; if the
-32-entry buffer fills, recording stops and REC_STATUS shows "full".
+buffer fills, recording stops and REC_STATUS shows "full".
+
+**Deep buffer** (`rec_buffer.v`). With REC_CTRL bit 2 = 0 the buffer is 32 entries of flip-flops. With bit 2 = 1
+new entries go into a 1024-entry SRAM macro, and the SRAM moves its oldest entry forward into the
+32-entry buffer whenever that has room: 1056 entries in all. The host reads the same way in both
+modes. The SRAM can do one thing per clock, so a new entry is written first and an old one moves
+forward in a cycle without a write. An entry needs 3 cycles to pass through. Tips for the host:
+read at most the number of entries REC_STATUS shows as ready (during a long read the SRAM refills
+the small buffer far faster than the host link empties it), and write 0 to REC_CTRL before a long
+read-out, or marker entries for the time spent reading are added. Entries stay readable after a stop.
+Bit 2 = 0 never touches the SRAM, so the recorder still works if the macro does not.
 
 What this gives over RP2040 PIO: the recorder captures an unknown signal with exact timing without
 writing any program; the host can work out the protocol (e.g. the baud rate) and then load a program
@@ -130,15 +143,17 @@ it in use: a microphone program feeds a small voice detector.
 
 ## Area and speed
 
-From the finished Tiny Tapeout layout (Dec 2026):
+From the finished Tiny Tapeout layout with the SRAM macro (local build, Dec 25, 2026). The macro is 417 x 336 um,
+in the bottom left corner. In brackets: the chip before the macro was added.
 
 | | |
 |---|---|
-| Area used | 29% of the 8x4 tiles (0.35 of 1.21 mm²) |
-| Flip-flops | 2,670 |
+| Area used | 41% of the 8x4 tiles: logic 0.35 mm², SRAM macro 0.14 mm², of 1.21 mm² (29%) |
+| Flip-flops | 2,718 (2,670) |
 | Logic gates | about 11,700, plus about 6,200 buffers added by the tools for timing and the clock |
-| Spare time at 60 MHz | 1.85 ns in the worst case (125 °C, 1.08 V); 7.3 ns at normal conditions |
-| Power | about 13 mW (tool estimate) |
+| Spare time at 60 MHz | 1.61 ns in the worst case (125 °C, 1.08 V); 7.1 ns at normal conditions (1.85 ns; 7.3 ns) |
+| Slowest path out of the SRAM | 4.7 ns to spare in the worst case: the macro does not limit the speed |
+| Power | about 14 mW (tool estimate) |
 
 The largest parts are the program memory (1,024 flip-flops) and the recorder buffer (768). The area
 is not the limit: the process has only three metal layers for signals, so wiring space is.

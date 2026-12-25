@@ -9,7 +9,7 @@ for t in klayout magic; do
     "$TT_WORK" "$TT_WORK" "$IMAGE" "$t" > "$TT_WORK/bin/$t"; chmod +x "$TT_WORK/bin/$t"
 done
 export PDK_ROOT="$(pdk_dir)"; PDK_ROOT="${PDK_ROOT%/}"
-( source "$TT_WORK/gdsvenv/bin/activate"; cd "$B" && python tt/tt_tool.py --create-tt-submission --pdk $PDK ) || exit 1
+( source "$GDSVENV/bin/activate"; cd "$B" && python tt/tt_tool.py --create-tt-submission --pdk $PDK ) || exit 1
 cp "$B/info.yaml" "$B/tt_submission/"
 source "$TT_WORK/prevenv/bin/activate"; export PATH="$TT_WORK/bin:$PATH"
 cd "$B/tt/precheck" && python precheck.py --gds "$B/tt_submission/$TOP.oas" --tech $PDK

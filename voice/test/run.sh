@@ -14,6 +14,7 @@ run block_loud   block loudest
 run chip_stream  chip  stream
 run chip_yes     chip  hear_yes
 run chip_no      chip  hear_no
+run chip_quiet   chip  hear_quiet
 python -m pytest -q test_model.py -p no:cacheprovider > par/model.txt 2>&1; echo "model: $(tail -1 par/model.txt)"
 grep -q failed par/model.txt; fail=$((1 - $?))
 wait

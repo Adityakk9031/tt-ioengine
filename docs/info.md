@@ -16,7 +16,7 @@ and I2C (open-drain, 100/400 kHz). New protocols can be added after fabrication:
 WS2812 LEDs, PS/2 keyboards and JTAG were added as programs only, without adding anything to the hardware.
 
 A recorder logs pin changes with timestamps (8 pins, 16-bit time per entry, prescaler, trigger
-pattern), so an unknown signal can be captured and decoded, then emulated.
+pattern; 32 entries, or 1056 with its SRAM buffer switched on), so an unknown signal can be captured and decoded, then emulated.
 
 The chip remembers nothing when powered off. The board's microcontroller loads programs and
 settings over a 4-pin SPI host link (ui[0] SCK, ui[1] CS_N, ui[2] MOSI, uo[0] MISO, mode 0,

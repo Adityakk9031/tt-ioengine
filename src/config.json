@@ -51,6 +51,57 @@
   "//": "https://tinytapeout.com/faq/#how-can-i-map-an-additional-external-clock-to-one-of-the-gpios",
   "CLOCK_PORT": "clk",
 
+  "//": "======== SRAM macro: the recorder's deep buffer (src/rec_buffer.v) ========",
+  "//": "Settings and files as in https://github.com/TinyTapeout/ttihp-cmos5l-sram-example (there for the 256x16 macro).",
+
+  "//": "Run the extra step Project.ExtendPowerStripes (librelane_plugin_sram_pdn.py, odb_stripes.py in the repo root)",
+  "//": "right after the power grid is made. It connects the macro to power.",
+  "meta": {
+    "flow": "Classic",
+    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes" }
+  },
+
+  "//": "The macro (417 x 336 um) sits in the bottom left corner, flipped (FS), so that its pins face up, towards the logic",
+  "//": "and the chip's pins (top left). x = 3.36 puts the macro's power columns right under the power stripes.",
+  "//": "The instance name is the path through the modules: project.v > io_core > recorder > rec_buffer > u_sram.",
+  "MACROS": {
+    "RM_IHPSG13_1P_1024x32_c2_bm_bist": {
+      "instances": {
+        "u_core.u_rec.u_buf.u_sram": { "location": [3.36, 3.78], "orientation": "FS" }
+      },
+      "gds": ["pdk_dir::libs.ref/sg13cmos5l_sram/gds/RM_IHPSG13_1P_1024x32_c2_bm_bist.gds"],
+      "lef": ["pdk_dir::libs.ref/sg13cmos5l_sram/lef/RM_IHPSG13_1P_1024x32_c2_bm_bist.lef"],
+      "lib": {
+        "*_typ_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_typ_1p20V_25C.lib"],
+        "*_fast_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_fast_1p32V_m55C.lib"],
+        "*_slow_*": ["pdk_dir::libs.ref/sg13cmos5l_sram/lib/RM_IHPSG13_1P_1024x32_c2_bm_bist_slow_1p08V_125C.lib"]
+      }
+    }
+  },
+
+  "//": "The macro has two supply pins (VDD!, VDDARRAY!) and one ground pin (VSS!).",
+  "PDN_MACRO_CONNECTIONS": [
+    "u_core.u_rec.u_buf.u_sram VPWR VGND VDD! VSS!",
+    "u_core.u_rec.u_buf.u_sram VPWR VGND VDDARRAY! VSS!"
+  ],
+
+  "//": "Power grid script without the per-macro grid: the macro is powered by ExtendPowerStripes instead.",
+  "PDN_CFG": "dir::pdn_cfg.tcl",
+  "//": "Extra power stripe pairs over the macro's memory cells.",
+  "EXTEND_STRIPES_SRAM_ARRAY_EVERY_OTHER": true,
+  "//": "The power grid is checked before ExtendPowerStripes connects the macro, so errors are expected at that point.",
+  "ERROR_ON_PDN_VIOLATIONS": 0,
+
+  "//": "The IR drop report stops with a false short (PSM-0043, PSM-0069) on LibreLane 3.1.0rc1: the macro's outline (LEF) has a",
+  "//": "blocked Metal4 strip between its two supply pins where the real layout has no metal, and the supply stripes cross it.",
+  "//": "Known: https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/issues/1 and /4. The macro's power hookup is checked by LVS instead.",
+  "RUN_IRDROP_REPORT": 0,
+
+  "//": "Magic reports many false errors inside the macro. The Tiny Tapeout precheck runs the full KLayout rule check instead.",
+  "RUN_MAGIC_DRC": 0,
+  "//": "Magic sees the power stripes cross a blocked area of the macro's outline file; there is no metal there in the real layout.",
+  "ERROR_ON_ILLEGAL_OVERLAPS": 0,
+
   "//": "Configuration docs: https://librelane.readthedocs.io/en/latest/reference/configuration.html",
 
   "//": "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
@@ -78,8 +129,12 @@
   "IO_PIN_H_LENGTH": 2,
   "IO_PIN_V_LENGTH": 2,
 
-  "PDN_VPITCH": 50.0,
+  "//": "Power stripes matched to the SRAM macro's power columns: pitch 44.96 = 4 x 11.24 um (the macro's column pitch),",
+  "//": "2.1 + 3.52 = 5.62 um from supply to ground stripe as in the macro, first stripe centred at 9.03 um. (Was: pitch 50.)",
+  "PDN_VPITCH": 44.96,
   "PDN_VWIDTH": 2.1,
+  "PDN_VSPACING": 3.52,
+  "PDN_VOFFSET": 6.15,
 
   "//": "Clock",
   "RUN_CTS": 1,

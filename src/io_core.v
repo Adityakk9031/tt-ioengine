@@ -7,7 +7,7 @@
  *   prog_mem    : 64 x 16-bit program memory, shared by both engines
  *   engine 0, 1 : run protocol programs (docs/ISA.md)
  *   FIFOs       : 4 words each way between the host and each engine
- *   recorder    : logs pin changes with timestamps
+ *   recorder    : logs pin changes with timestamps (32 entries, or 1056 with its SRAM macro)
  *   stream port : optional (HAS_STREAM = 1). Sends an engine's PUSH words to a plug-in
  *                 block next to the core instead of to the host, and lets the host read
  *                 the block's 16-bit answer. A word moves when st_valid and st_ready are 1.
@@ -92,6 +92,7 @@ module io_core #(
   wire [11:0] rec_ctrl;
   wire [15:0] rec_trig, rec_status;
   wire        rec_arm, rec_pop;
+  wire [10:0] rec_count;
   wire [23:0] rec_head;
   wire [1:0]  host_push, host_pop;
   wire [15:0] host_wdata;
@@ -142,6 +143,7 @@ module io_core #(
       .e1_y      (y1),
       .e1_crc    (crc1),
       .rec_status(rec_status),
+      .rec_count (rec_count),
       .fifo_push (host_push),
       .fifo_wdata(host_wdata),
       .fifo_pop  (host_pop),
@@ -226,7 +228,8 @@ module io_core #(
       .arm     (rec_arm),
       .pop     (rec_pop),
       .head    (rec_head),
-      .status  (rec_status)
+      .status  (rec_status),
+      .count   (rec_count)
   );
 
   // List all unused inputs to prevent warnings

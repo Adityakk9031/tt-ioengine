@@ -47,9 +47,9 @@ The [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com
 | Instruction set v1 and assembler | Done, 48 tests |
 | UART, SPI modes 0-3, I2C 100/400 kHz | Done, tested against Python models |
 | I2S microphone, WS2812, PS/2, JTAG | Done, as programs only |
-| Chip tests | 40 of 40 pass, on the source code and on the real gates of the final layout |
+| Chip tests | 47 of 47 pass, on the source code and on the real gates of the layout with the memory block (local build `entry1`) |
 | Layout on our computer | Done: 1.85 ns to spare at 60 MHz (125 °C, 1.08 V), 0 rule errors, precheck 10 of 10 |
-| Voice demo (`voice/`, not in the chip) | Works in simulation, 13 tests |
+| Voice demo (`voice/`, not in the chip) | Works in simulation, 14 tests; 2.95 hours of speech compared with the model in a fast simulation |
 | GitHub: `docs` and `test` actions | Passed on `main` |
 | GitHub: `gds` action | Partly done, see below. **Check it first** |
 | Real hardware | Nothing tested. No FPGA, no real sensor, no demo board |
@@ -68,6 +68,43 @@ State of the `gds` action on Dec 25, 2026, 20:18 India time. All three runs have
   a rerun: `gh run rerun <run id> --failed`.
 - Every push to GitHub starts a new `gds` build of 90 minutes or more. For changes to text only, put `[skip ci]` in the
   commit message. The last commit before the submission needs a full green run.
+
+### SRAM trial (started Dec 25, 2026; on `main` since Dec 26)
+
+**Dec 26, 2026: the owner decided that the chip with the memory block is the entry.** It was pushed to `main` on Dec 26. Still to do: check that the `gds`, `precheck` and `gl_test` jobs of that push are green on GitHub. Fallback if the organizers reject the switched-off IR drop report: commit `756d7e6` (no memory block).
+
+Goal: use more of the area (item 6 below). Finding: logic alone can grow only about 1.4 times before the wiring fails,
+so more area means SRAM macros. `main` is untouched and stays the safe version.
+
+| Step | State |
+|------|-------|
+| Local tools (`~/tt-work`) and a rebuild of the old chip | Done: same timing as documented (1.851 ns spare in the worst case) |
+| Deep recorder buffer: `src/rec_buffer.v`, SRAM macro 1024 x 32 behind the 32-entry FIFO, REC_CTRL bit 2, REC_COUNT 0x43 | Done in simulation: 47 chip tests, 48 assembler tests, 14 voice tests pass; 18 bugs on purpose all caught |
+| Layout with the macro (`src/config.json`, plug-in files in the repo root, `src/pdn_cfg.tcl`) | Done locally. Latest build `entry1` in `~/tt-work` (Dec 26, LibreLane 3.1.0 as on GitHub): timing OK in all three corners (setup 1.550 ns spare in the worst case, hold 0.058 ns), LVS match, precheck 10 of 10, all 47 chip tests pass on the real gates. Area used: 41%. **Check the result of the build on GitHub** |
+| IR drop report | Switched off (`RUN_IRDROP_REPORT 0`): false shorts at the macro on LibreLane 3.1.0rc1, a known problem (issues 1 and 4 of https://github.com/TinyTapeout/ttihp-cmos5l-sram-example, no answer from the maintainers yet). Our own checks are in `docs/VERIFICATION.md`. Look at those issues again before the submission: a fix or a rule from the maintainers may come |
+| Program memory in SRAM (256 words per engine) | Idea. First sign from the old layout's timing report: the flip-flop memory read costs about 8 ns of the slowest path, and paths that start at the instruction register have 2.4 ns or more to spare. Not studied further |
+
+**Checked again on LibreLane 3.1.0** (the release Tiny Tapeout's action uses since Dec 23; local environment `~/tt-work/gdsvenv310`, build `sram310`): the same 17 false shorts stop the IR drop report; timing passes (1.550 ns). `tools/env.sh` uses 3.1.0 since Dec 26 (environment `~/tt-work/gdsvenv-3.1.0`). The competition FAQ says: "check that LVS matches and that the IR-drop report says all VPWR/VGND shapes are connected", and "Please don't edit only the LEF to get past precheck". So with the SRAM macro we cannot show that report today. **Owner: ask the organizers (asic-competition@janestreet.com) or Tiny Tapeout's Discord whether a switched-off report with our own checks is accepted.** If not, `main` without the macro stays the entry.
+
+### Voice work of Dec 25, 2026 (same branch)
+
+- New tools on this computer: Verilator 5.054 (`brew install verilator`); speech data in `~/tt-work/data` (Mini Speech Commands, official test set v0.02).
+- `voice/model/stress.py`: harder tests. New speakers: yes 81%, no 77%. Weak point: quiet speech (36 dB quieter: no 28%, false alarms six times higher).
+- `voice/sim/bulk.py`: Verilator run of 2.95 hours of speech through `voice_block.v`; equal to the Python model in every number.
+- `programs/i2s_rx_gain.s`: takes lower bits of the microphone's 24-bit sample (setting SKIP), which fixes quiet speech without a chip change. Tested in `test_more_protocols.py` and `voice/test`.
+- `tools/build_voice_chip.sh`: trial layout of the chip WITH the voice block (on a copy; `src/` is not touched). Result (build `voice1`): fits (65% of the area) and routes with 0 errors, LVS matches, but 2 paths in the core miss 60 MHz in the worst case by 0.72 ns. Details: `docs/VOICE.md`, "Layout trial".
+- Competition page, read Dec 25: nothing for or against an on-chip voice block; flexibility is the main criterion; designs that use the area are favoured.
+
+A build with the macro takes about 20 minutes, not 90: the slow Magic rule check is off.
+
+Open question for the owner: other entrants write that the competition FAQ asks not to edit a macro's outline (LEF) file. We did not edit it. Nobody here has read that FAQ line yet.
+
+If the process files fail to download ("handshake operation timed out"): one address of GitHub's download server is not
+reachable from the owner's network. Fetch them directly, then build again:
+
+```bash
+source ~/tt-work/gdsvenv-3.1.0/bin/activate && ciel enable --pdk-root ~/tt-work/pdk --pdk-family ihp-sg13 e73adb4045731ddec21634146d536380057f6a26
+```
 
 Git: everything is on **`main`** (the oldest red `gds` and `docs` runs there are from the empty template commit). The owner
 wants commits straight to `main`, without pull requests. Commits use the owner's GitHub noreply address, set in this
@@ -91,7 +128,7 @@ Top module `tt_um_adityakk9031_ioengine`. Full description: `docs/ARCHITECTURE.m
   This is our main difference from RP2040 PIO: record an unknown signal, work out the protocol, then speak it.
 - **Stream port** (in `io_core.v`): a socket for a plug-in block. Switched off in this chip (`HAS_STREAM = 0`).
 
-Program sizes in words (64 in total for both engines): i2c 41, i2s_rx 32, spi_cpha1 18, spi_cpha0 17, uart_rx 13,
+Program sizes in words (64 in total for both engines): i2c 41, i2s_rx_gain 38, i2s_rx 32, spi_cpha1 18, spi_cpha0 17, uart_rx 13,
 uart_tx 12, ws2812 12, jtag 12, ps2_rx 7. **So the program memory is the first real limit.**
 
 Things that are easy to get wrong:

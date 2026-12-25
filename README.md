@@ -19,6 +19,7 @@ on Tiny Tapeout (IHP CMOS5L, 8x4 tiles, 60 MHz).
 | `spi_cpha0.s`, `spi_cpha1.s` | SPI modes 0-3, up to 7.5 MHz | 17, 18 | Python SPI device |
 | `i2c.s` | I2C 100 / 400 kHz, clock stretching | 41 | Fake I2C sensor, spec timing limits |
 | `i2s_rx.s` | I2S microphone, 16 kHz | 32 | Python microphone |
+| `i2s_rx_gain.s` | The same, 2 to 16,384 times louder (for quiet speech) | 38 | Python microphone |
 | `ws2812.s` | WS2812 / NeoPixel LEDs | 12 | Datasheet pulse widths |
 | `ps2_rx.s` | PS/2 keyboard | 7 | Python keyboard |
 | `jtag.s` | JTAG controller, 3.75 MHz | 12 | Python chip with the full TAP state machine |

@@ -11,9 +11,11 @@
  *
  * Trigger: after arming, recording starts when (pins & mask) == value.
  * The first entry is the pin state at the trigger, with time 0. Mask 0 = start at once.
- * The host reads entries out while recording; if the 32-entry buffer fills up, recording stops.
+ * The host reads entries out while recording; if the buffer fills up, recording stops.
+ * The buffer (rec_buffer.v) holds 32 entries, or 1056 with the SRAM switched on (ctrl[2]).
  *
- * ctrl: [0] run, [1] watch outputs (1) or inputs (0), [7:4] prescale, [11:8] first watched pin
+ * ctrl: [0] run, [1] watch outputs (1) or inputs (0), [2] deep (1 = use the SRAM too),
+ *       [7:4] prescale, [11:8] first watched pin
  * trig: [7:0] mask, [15:8] value
  */
 
@@ -29,7 +31,8 @@ module recorder (
     input  wire        arm,        // 1 for one cycle: clear the buffer and wait for the trigger
     input  wire        pop,        // the host has read the oldest entry
     output wire [23:0] head,       // the oldest entry
-    output wire [15:0] status      // [5:0] entries waiting, [8] armed, [9] recording, [10] full
+    output wire [15:0] status,     // [5:0] entries the host can read now, [8] armed, [9] recording, [10] full
+    output wire [10:0] count       // all entries waiting (0..1056)
 );
 
   localparam [1:0] IDLE = 2'd0, ARMED = 2'd1, RECORDING = 2'd2, FULL = 2'd3;
@@ -55,7 +58,7 @@ module recorder (
   reg        wr;
   reg [23:0] wr_data;
   wire       buf_full;
-  wire [5:0] level;
+  wire [5:0] level;  // entries the host can read right now (0..32)
 
   always @(*) begin
     wr      = 1'b0;
@@ -69,17 +72,18 @@ module recorder (
     end
   end
 
-  fifo #(.WIDTH(24), .ABITS(5)) u_buf (
+  rec_buffer u_buf (
       .clk  (clk),
       .rst_n(rst_n),
       .clear(arm),
+      .deep (ctrl[2]),
       .push (wr && !buf_full),
       .din  (wr_data),
       .pop  (pop),
       .head (head),
-      .empty(),
       .full (buf_full),
-      .level(level)
+      .ready(level),
+      .count(count)
   );
 
   assign status = {5'd0, state == FULL, state == RECORDING, state == ARMED, 2'd0, level};

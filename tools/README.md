@@ -12,6 +12,9 @@ tools/precheck.sh try1         # last line must be PRECHECK EXIT 0
 tools/gate_tests.sh try1       # all chip tests on the real gates, about 20 minutes
 ```
 
+`tools/build_voice_chip.sh voice1 60` builds a trial layout of the demo chip with the voice block inside
+(on a copy; the repo is not changed). A build with the SRAM macro takes about 20 minutes.
+
 To compare settings quickly, stop a build early:
 `tools/build_chip.sh try2 OpenROAD.ResizerTimingPostCTS` (a few minutes). Early results do not show
 the real speed: only a routed layout does.

@@ -57,6 +57,7 @@ module host_link #(
     input  wire [15:0] e1_y,
     input  wire [15:0] e1_crc,
     input  wire [15:0] rec_status,
+    input  wire [10:0] rec_count,    // all recorder entries waiting
     // FIFOs: host -> engines, engines -> host
     output wire [1:0]  fifo_push,
     output wire [15:0] fifo_wdata,
@@ -134,6 +135,7 @@ module host_link #(
       8'h40:   reg_rdata = {4'd0, rec_ctrl};
       8'h41:   reg_rdata = rec_trig;
       8'h42:   reg_rdata = rec_status;
+      8'h43:   reg_rdata = {5'd0, rec_count};
       default: reg_rdata = 16'h0000;
     endcase
   end

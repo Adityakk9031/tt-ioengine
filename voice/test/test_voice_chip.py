@@ -96,3 +96,22 @@ async def test_hear_yes(dut):
 @cocotb.test()
 async def test_hear_no(dut):
     await hear(dut, "no", 2)
+
+
+@cocotb.test()
+async def test_hear_quiet_yes(dut):
+    """A quiet microphone (the word 16 times quieter, in the low bits of its 24-bit samples) and
+    programs/i2s_rx_gain.s with SKIP=4: the block gets the same sound and hears the word."""
+    await start(dut)
+    host = Host(dut)
+    await load(host, 0, assemble_file("i2s_rx_gain.s", HALF=4, PAD=0, SKIP=4))
+    await host.write_reg(REG_STREAM, 1)
+    samples = CLIPS["yes"]
+    quiet = [(int(s) << 4) & 0xFFFFFF for s in samples]        # 24-bit word: the sample 4 bits lower than usual
+    mic = I2sMic(dut, [0] * len(samples), words24=quiet)
+    await host.enable(1)
+    while mic.sent < len(samples):
+        await Timer(100, unit="us")
+    await ClockCycles(dut.clk, 3000)
+    found = vm.Net().detect(vm.Net().scores(vm.features(samples))[0])
+    assert await host.read_reg(REG_RESULT) == len(found) << 8 | 1

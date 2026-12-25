@@ -8,7 +8,7 @@ source "$(dirname "$0")/env.sh"
 B="$TT_WORK/build_$1"
 [ -e "$B" ] && { echo "$B exists already: pick another name or delete it"; exit 1; }
 mkdir -p "$B" && rsync -a --exclude 'par/' --exclude 'sim_build/' --exclude '*.fst' "$REPO/" "$B/" && cp -R "$TT_WORK/tt" "$B/tt" || exit 1
-source "$TT_WORK/gdsvenv/bin/activate"; export CI=1; cd "$B" || exit 1
+source "$GDSVENV/bin/activate"; export CI=1; cd "$B" || exit 1
 python tt/tt_tool.py --create-user-config --pdk $PDK || exit 1
 if [ -z "$2" ]; then
   python tt/tt_tool.py --harden --pdk $PDK

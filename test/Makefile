@@ -6,7 +6,13 @@ SIM ?= icarus
 FST ?= -fst # Use more efficient FST format
 TOPLEVEL_LANG ?= verilog
 SRC_DIR = $(PWD)/../src
-PROJECT_SOURCES = project.v io_core.v engine.v host_link.v spi_target.v prog_mem.v fifo.v recorder.v
+PROJECT_SOURCES = project.v io_core.v engine.v host_link.v spi_target.v prog_mem.v fifo.v recorder.v rec_buffer.v sram_bb.v
+
+# IHP's simulation model of the SRAM macro (the recorder's deep buffer). Used on the source code and on the gates.
+# SIM also skips the macro's empty declaration in src/sram_bb.v; FUNCTIONAL picks the simple model without delays.
+SRAM_MODEL = $(PWD)/sram_model/RM_IHPSG13_1P_1024x32_c2_bm_bist.v $(PWD)/sram_model/RM_IHPSG13_1P_core_behavioral_bm_bist.v
+VERILOG_SOURCES += $(SRAM_MODEL)
+COMPILE_ARGS    += -DFUNCTIONAL -DSIM
 
 ifneq ($(GATES),yes)
 
@@ -19,8 +25,6 @@ else
 # Gate level simulation:
 SIM_BUILD				= sim_build/gl
 COMPILE_ARGS    += -DGL_TEST
-COMPILE_ARGS    += -DFUNCTIONAL
-COMPILE_ARGS    += -DSIM
 # Cell models for the PDK in $(PDK) (ihp-sg13cmos5l or ihp-sg13g2), e.g. sg13cmos5l_stdcell.v
 PDK ?= ihp-sg13cmos5l
 PDK_CELL_PREFIX = $(patsubst ihp-%,%,$(PDK))
@@ -43,7 +47,7 @@ VERILOG_SOURCES += $(PWD)/tb.v $(PWD)/ref/uart_tx.v
 TOPLEVEL = tb
 
 # List test modules to run, separated by commas and without the .py suffix:
-COCOTB_TEST_MODULES = test,test_uart_tx,test_hostlink,test_engine,test_uart,test_spi,test_i2c,test_recorder,test_more_protocols
+COCOTB_TEST_MODULES = test,test_uart_tx,test_hostlink,test_engine,test_uart,test_spi,test_i2c,test_recorder,test_recorder_deep,test_more_protocols
 
 # include cocotb's make rules to take care of the simulator setup
 include $(shell cocotb-config --makefiles)/Makefile.sim

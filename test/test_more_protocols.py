@@ -21,9 +21,10 @@ class I2sMic:
     """I2S microphone, left channel, 24-bit samples. Data changes when SCK falls,
     one SCK clock after WS changes. While WS = 1 the pin is noise (nobody drives it)."""
 
-    def __init__(self, dut, samples16):
+    def __init__(self, dut, samples16, words24=None):
         self.dut = dut
         self.samples = list(samples16)
+        self.words24 = words24          # full 24-bit words, if the test wants to choose the low bits too
         self.sent = 0
         self.task = cocotb.start_soon(self.run())
 
@@ -38,9 +39,33 @@ class I2sMic:
             ws = int(d.uo2.value)
             if ws == 0 and prev_ws == 1 and self.sent < len(self.samples):
                 word = ((self.samples[self.sent] & 0xFFFF) << 8) | random.randrange(256)
+                if self.words24:
+                    word = self.words24[self.sent]
                 bits = [(word >> i) & 1 for i in range(23, -1, -1)]
                 self.sent += 1
             prev_ws = ws
+
+
+@cocotb.test(timeout_time=15, timeout_unit="ms")
+async def test_i2s_microphone_gain(dut):
+    """i2s_rx_gain.s skips the first SKIP bits of the 24-bit word and takes the next 16:
+    quiet sound comes out 2**SKIP times louder. The sample rate stays exactly 16 kHz."""
+    words = [0x000001, 0xFFFFFE, 0x00ABCD, 0xFF1234, 0x7FFFFF, 0x800000] + [random.randrange(1 << 24) for _ in range(6)]
+    for skip in (1, 4, 8, 14):
+        host = await boot(dut, "i2s_rx_gain.s", SKIP=skip)
+        mic = I2sMic(dut, [0] * len(words), words24=words)
+        ws = EdgeLog(dut.uo2)
+        await host.enable(1)
+        # After its 24 bits the microphone lets go of the pin: with SKIP > 8 the lowest bits are not data.
+        mask = 0xFFFF if skip <= 8 else 0xFFFF & ~((1 << (skip - 8)) - 1)
+        want = [(w >> (8 - skip)) & 0xFFFF if skip <= 8 else (w << (skip - 8)) & 0xFFFF for w in words]
+        got = await host.receive(0, len(words))
+        assert [g & mask for g in got] == want, f"SKIP={skip}"
+        falls = [t for t, v in ws.edges if v == 0]
+        periods = {b - a for a, b in zip(falls[1:], falls[2:])}
+        assert periods == {3750}, f"SKIP={skip}: cycles per sample {periods}"
+        mic.task.cancel()
+        await host.enable(0)
 
 
 @cocotb.test(timeout_time=15, timeout_unit="ms")
