@@ -49,7 +49,7 @@ The [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com
 | Instruction set v1 and assembler | Done, 48 tests |
 | UART, SPI modes 0-3, I2C 100/400 kHz | Done, tested against Python models |
 | I2S microphone (also with gain), WS2812, PS/2, JTAG | Done, as programs only |
-| Chip tests | 47 of 47 pass, on the source code and on the real gates (locally and on GitHub) |
+| Chip tests | 49 of 49 pass, on the source code and on the real gates (locally; GitHub's last build ran the 47 that existed then) |
 | Layout | Done: 1.550 ns to spare at 60 MHz in the worst case (125 °C, 1.08 V), hold 0.058 ns, 0 routing errors, LVS match, precheck 10 of 10. Area used: 41% |
 | GitHub: `docs`, `test`, `gds`, `precheck`, `gl_test` | **All passed** on commit `e4c837e` ([run 51840556330](https://github.com/Adityakk9031/tt-ioengine/actions/runs/51840556330), `gds` took 42 min) |
 | GitHub: `viewer` | Fails: GitHub Pages is off. Only the 3D picture; but it turns the run red |
@@ -59,7 +59,14 @@ The [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com
 | Real hardware | Nothing tested. No FPGA, no real sensor, no demo board |
 | Host code for the RP2350 | Not written |
 
-All tests were run again on Dec 26 after the last change: 47 chip, 48 assembler, 14 voice, all pass.
+All tests were run again on Dec 26 after the last change: 49 chip, 48 assembler, 14 voice, all pass.
+`test/test_two_protocols.py` (Dec 26) runs two different protocols at once, one per engine: SPI + UART transmitter,
+I2C + UART receiver. 6 bugs on purpose, all caught. No chip change.
+`demo/demo.html` (Dec 26): a page that shows four simulation scenes as pictures, for the owner and for a demo video;
+built by `test/demo_capture.py` and `demo/make_demo.py`. Guide and video script: `docs/DEMO.md`. Draft post texts are in `docs/POSTS.local.md`, on the owner's computer only.
+`demo/live/` (Dec 26): live demo. `python demo/live/live.py` (tt-voice environment), then http://localhost:8765 in Chrome:
+speak "yes"/"no", the real Verilog of the voice demo chip runs in Verilator and switches a simulated fan. Tested with
+the two recordings only; a live microphone has not been tried yet.
 
 About GitHub:
 - `gds` stops with an error if worst-case timing fails, so "passed" also means that the timing is fine on GitHub.
@@ -232,8 +239,8 @@ More: "Problems found" in `docs/AI_USAGE.md`, and `docs/VERIFICATION.md`.
    - Two more engines: more protocols at the same time.
    - Small helper hardware that programs can use for USB and Ethernet: bit stuffing, line coding, clock recovery.
    Wiring will be the problem, not cells. Any change in `src/` needs a new layout, precheck and gate tests.
-8. **More protocols as programs** (cheap, no chip change): SWD, CAN, 1-Wire, SPI target, I2C target. Also a test that runs two
-   different protocols at once on the two engines.
+8. **More protocols as programs** (cheap, no chip change): SWD, CAN, 1-Wire, SPI target, I2C target. (Done Dec 26: a test
+   that runs two different protocols at once.) A program in the target role is the next best thing to show.
 9. **Stretch: low-speed USB** (1.5 Mbit/s = 40 clocks per bit, looks possible). 10 Mbit Ethernet is only 6 clocks per bit
    and probably needs helper hardware. Neither has been studied in detail.
 10. **Random and formal tests** for the engine. The page names both as methods they like.
@@ -304,4 +311,5 @@ Three questions the owner has not answered yet (a chance to check understanding)
 | `docs/DECISIONS.md` | Every design decision and why |
 | `docs/AI_USAGE.md` | How AI was used (required by the competition) |
 | `docs/VOICE.md` | The voice part |
+| `docs/DEMO.md` | Visual demo, how to check everything, video script, the battery question |
 | `tools/README.md` | Local chip build |

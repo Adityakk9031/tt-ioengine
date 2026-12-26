@@ -28,6 +28,7 @@ Waveform of the last run: `test/tb.fst`.
 | `test/test_recorder.py` | 6 | Exact deltas; a new recording throws away old entries; prescaler; 0xFFFF marker on long gaps; trigger pattern; stop when full; reverse-engineers an unknown UART (finds 57600 baud and the bytes from the log alone); watches the chip's own outputs |
 | `test/test_recorder_deep.py` | 6 | The recorder's SRAM buffer, with IHP's own simulation model of the macro: 300 entries kept with the host not reading; exactly 1056 entries, then full; without the deep bit it is the old 32-entry recorder; a new recording clears the SRAM too; the host reads while the pins change on every clock; a new recording started at each of 40 moments while an entry is on its way through the SRAM |
 | `test/test_more_protocols.py` | 5 | Protocols added **after** the engine was finished, with no RTL change: I2S microphone (exact 16 kHz; and with gain: any 16 of the 24 bits), WS2812 LEDs (every pulse width), PS/2 keyboard, JTAG (reads the IDCODE from a model with the full 16-state TAP controller) |
+| `test/test_two_protocols.py` | 2 | Two different protocols at the same time, one per engine, from the shared program memory: SPI (40 bytes both ways, exact clock) with a UART transmitter whose frames still equal the hard-wired UART edge for edge; I2C at 400 kHz (write, read back, spec minimum times) with a UART receiver. Both check that the two really overlap in time |
 
 The voice part (`voice/`, not in the chip) has its own tests:
 
@@ -35,7 +36,7 @@ The voice part (`voice/`, not in the chip) has its own tests:
 |------|-------|----------------|
 | `voice/test/test_model.py` | 5 | The Python model: the filters can never overflow (proved from the worst possible input), weights fit in 6 bits, the Verilog table matches the trained weights |
 | `voice/test/test_voice_block.py` | 4 | Every loudness value and score from the Verilog equals the Python model: loud noise, silence, full-scale steps, real recordings |
-| `voice/test/test_voice_chip.py` | 4 | Stream port: nothing lost from either engine, a fast engine waits for a busy block. Whole path through real pins: I2S microphone model, engine, stream port, voice block, answer read over the host link |
+| `voice/test/test_voice_chip.py` | 5 | Stream port: nothing lost from either engine, a fast engine waits for a busy block. Whole path through real pins: I2S microphone model, engine, stream port, voice block, answer read over the host link ("yes", "no", and a quiet "yes" with the gain program) |
 
 Every chip test has a 15 ms simulated-time limit, so a broken design fails instead of hanging.
 
@@ -90,6 +91,11 @@ wrong address, wrong enable signals, wrong control bit, wrong register). **All 1
 entry in flight survives a new recording) are caught only by the test that starts a recording at 40 different
 moments; that test was written for this reason, because such a bug shows only in one exact clock cycle.
 
+For the two-protocol test, 6 bugs were put into the wiring between the engines (engine 1 gets engine 0's pin
+settings, shift settings, instruction or FIFO signal; engine 1's pins are not driven; engine 1 loses an
+instruction whenever engine 0 pushes a word). **All 6 were caught.** Three of them are caught only by the
+SPI + UART test: the I2C + UART receiver test does not check the receiver's timing to the clock edge.
+
 ## A bug the first test suite missed
 
 `MOV X, ~X` twice in a row gave a wrong result in simulation. The source multiplexer was written as
@@ -101,7 +107,7 @@ have disagreed. All 30 tests passed because no program did this back to back. Fi
 
 ## Tests on the real gates
 
-All 47 chip tests also pass on the gate-level netlist of the finished layout (`make GATES=yes`; last run Dec 26, 2026). This
+All 49 chip tests also pass on the gate-level netlist of the finished layout (`make GATES=yes`; last run Dec 26, 2026; on GitHub the 47 tests that existed at the last build). This
 checks the logic the tools built, not its speed; speed is checked by timing analysis (below). The SRAM macro
 is not made of gates: in this run it is still IHP's simulation model, connected to the real gates around it.
 
@@ -114,7 +120,7 @@ own reset pin.
 
 ## The layout
 
-Built with the official Tiny Tapeout flow, run locally in Docker. First column: the layout with the SRAM macro
+Built with the official Tiny Tapeout flow, on GitHub Actions and locally in Docker (the numbers are from the local build; the GitHub jobs `gds`, `precheck` and `gl_test` pass on the same sources). First column: the layout with the SRAM macro
 (Dec 26, 2026, LibreLane 3.1.0, the release Tiny Tapeout's GitHub action uses). Second column: the layout before the macro was added (Dec 23, 2026).
 
 | Check | With the SRAM macro | Before |
@@ -132,8 +138,8 @@ Built with the official Tiny Tapeout flow, run locally in Docker. First column: 
 | Official Tiny Tapeout precheck | all 10 checks pass | all 10 checks pass |
 
 **The SRAM macro's power hookup.** The tile has one layer of power stripes, on the same layer as the macro's power
-pins, so we use the extra build step from Tiny Tapeout's SRAM example to run the stripes over the macro. On this tool
-release (LibreLane 3.1.0rc1) the IR drop report then stops with 17 "shorts" between the supply stripes and the macro.
+pins, so we use the extra build step from Tiny Tapeout's SRAM example to run the stripes over the macro. The IR drop
+report (first seen on LibreLane 3.1.0rc1) then stops with 17 "shorts" between the supply stripes and the macro.
 Other entrants report the same on the example itself (its issues 1 and 4). We checked that they are false:
 
 - The macro's outline file blocks a Metal4 strip between its two supply pins. The macro's real layout has Metal4 only
@@ -152,7 +158,7 @@ in silicon yet" (Tiny Tapeout's words). This is why the recorder keeps its 32-en
 
 ## Not yet verified
 
-- The layout with the SRAM macro on GitHub Actions: the results above are from the local build. (The layout without the macro passed `gds` on GitHub.)
+- Magic's design rule check on the layout with the macro: it is switched off, so we cannot show that its errors lie only inside the macro. The foundry's KLayout rules pass on the full layout.
 - The SRAM macro on silicon: its power hookup is not yet proven by anyone, and no IR drop number exists for it.
 - The macro's timing inside a gate-level simulation: the tests use its simple model without delays. Its timing is covered by timing analysis only.
 - Real silicon or an FPGA. The device models are Python; no real sensor, LED or keyboard was connected.

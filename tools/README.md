@@ -6,7 +6,7 @@ GitHub does all of this after every push. Locally it is quicker to try things. N
 
 ```bash
 tools/setup.sh                 # once
-tools/build_chip.sh try1       # about 1 hour; the last line must be BUILD EXIT 0
+tools/build_chip.sh try1       # about 20 minutes; the last line must be BUILD EXIT 0
 tools/timing.py try1           # must say "timing OK"
 tools/precheck.sh try1         # last line must be PRECHECK EXIT 0
 tools/gate_tests.sh try1       # all chip tests on the real gates, about 20 minutes

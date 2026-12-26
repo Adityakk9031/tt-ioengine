@@ -5,7 +5,7 @@ One line per decision: what, and why. Newest at the bottom.
 - 8x4 tiles: the maximum allowed; winners get a full 8x4 slot anyway, so use the area.
 - 60 MHz clock: the demo board's RP2350 makes exactly 60 MHz, and Tiny Tapeout confirmed it is OK.
 - `CLOCK_PERIOD` in `src/config.json` set to 16.6 ns (was 20 ns): timing must close at 60 MHz (16.67 ns), with a little margin.
-- Synchronous reset (`if (!rst_n)` inside `always @(posedge clk)`): simplest style, and what Tiny Tapeout examples use.
+- Synchronous reset (`if (!rst_n)` inside `always @(posedge clk)`): simplest style, and what Tiny Tapeout examples use. (Replaced later by an asynchronous reset, see below.)
 - Host link = 4-pin SPI target (SCK, CS_N, MOSI on ui[2:0], MISO on uo[0]): the RP2350 has hardware SPI and it needs only 4 pins.
 - Bidirectional `uio` pins used for I2C: they are the only pins with an output enable, which open-drain needs.
 - UART TX baud set by a "clocks per bit" number (60 MHz / baud), not fixed: one module covers every baud rate.
@@ -60,3 +60,6 @@ One line per decision: what, and why. Newest at the bottom.
 - Magic's rule check is switched off (`RUN_MAGIC_DRC 0`), as in the SRAM example: Magic reports many false errors inside the macro. The Tiny Tapeout precheck runs the foundry's KLayout rules on the full layout, macro included.
 - The entry is the chip with the memory block (owner's decision, Dec 26, 2026): the competition favours designs that use the area (41% instead of 29%), and a deep recorder is a real feature of a protocol tool. The version without the block (commit `756d7e6`) stays the fallback if the organizers do not accept the switched-off IR drop report.
 - The local build scripts use LibreLane 3.1.0 (was 3.1.0rc1): Tiny Tapeout's `ttihp27a` action moved to it on Dec 23, and a local build is only useful if it uses the same tools as GitHub.
+- The two-protocol test reuses the single-protocol programs unchanged and moves the UART to other pins with a settings register only: this shows that a program does not depend on its pins, and that two engines share the 64-word memory without disturbing each other.
+- The demo is one self-contained HTML page built from saved simulation signals (`demo/demo.html`), not a live simulator: it opens with a double-click, needs no tools, and shows only what the Verilog really did.
+- The live demo runs the real Verilog in Verilator with simulated devices (microphone, microcontroller, fan) and the user's own voice from the browser: it shows the chip in use before any hardware is bought. It uses the fastest microphone clock (516 clocks per sample), because the simulator reaches about 10 million clocks per second, not 60.

@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IO Engine: live simulation</title>
+<style>
+  :root { --bg:#0b0f14; --card:#131a22; --line:#243040; --text:#e6edf3; --dim:#8b98a8;
+          --a:#4cc2ff; --b:#7ee787; --c:#ffb454; --d:#ff7b72; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text);
+         font:16px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width:1180px; margin:0 auto; padding:26px 20px 50px; }
+  h1 { font-size:34px; margin:0 0 6px; letter-spacing:-0.5px; }
+  p { margin:0 0 10px; color:var(--dim); max-width:860px; }
+  .num { color:var(--a); font-size:13px; font-weight:600; letter-spacing:1px; text-transform:uppercase; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-top:16px; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; }
+  button { background:#1c2633; color:var(--text); border:1px solid var(--line); border-radius:9px;
+           padding:10px 16px; font:inherit; font-size:15px; cursor:pointer; }
+  button:hover { border-color:var(--a); }
+  button.main { background:var(--a); color:#04121c; border-color:var(--a); font-weight:700; }
+  button.live { background:var(--d); border-color:var(--d); color:#200; }
+  label { color:var(--dim); font-size:14px; display:flex; gap:8px; align-items:center; }
+  .meter { flex:1; min-width:180px; height:14px; background:#0a0e13; border:1px solid var(--line); border-radius:7px;
+           position:relative; overflow:hidden; }
+  .meter i { position:absolute; left:0; top:0; bottom:0; width:0; background:var(--b); }
+  .meter b { position:absolute; top:0; bottom:0; left:35%; width:40%; border-left:1px dashed #fff5; border-right:1px dashed #fff5; }
+  svg { width:100%; height:auto; display:block; }
+  .box { fill:#0f151c; stroke:var(--line); stroke-width:1.5; }
+  .chip { fill:#101820; stroke:var(--a); stroke-width:2; }
+  .t { fill:var(--text); font:600 15px -apple-system, sans-serif; }
+  .s { fill:var(--dim); font:12px ui-monospace, Menlo, monospace; }
+  .wire { stroke:#2c3a4c; stroke-width:3; fill:none; }
+  .wire.on { stroke:var(--b); }
+  .wire.busy { stroke:var(--a); }
+  .wire.red { stroke:var(--d); }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:10px; }
+  .stat { background:#0a0e13; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .stat b { display:block; font:600 20px ui-monospace, Menlo, monospace; }
+  .stat span { color:var(--dim); font-size:12px; }
+  canvas { width:100%; height:150px; display:block; background:#0a0e13; border:1px solid var(--line); border-radius:10px; }
+  #log { font:13px/1.6 ui-monospace, Menlo, monospace; max-height:170px; overflow:auto; color:var(--dim); }
+  #log div:first-child { color:var(--text); }
+  .heard { font-size:54px; font-weight:800; text-align:center; padding:6px; color:#3a4656; transition:color .15s; }
+  .heard.yes { color:var(--b); } .heard.no { color:var(--d); }
+  .two { display:grid; grid-template-columns:1.2fr 1fr; gap:16px; }
+  @media (max-width:860px) { .two { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="num">Live simulation · the chip's real Verilog, running clock by clock</div>
+  <h1>Say "yes": the simulated chip switches the fan on</h1>
+  <p>Your microphone's sound goes to a virtual I2S microphone. The chip's first engine reads it with a 32-word
+  program and feeds the voice block. The board's microcontroller reads the answer and tells the second engine to
+  switch a pin. Say "no" to switch the fan off. Devices are simulated; the chip logic is the real design.</p>
+
+  <div class="card">
+    <div class="bar">
+      <button class="main" id="mic">🎙 Start microphone</button>
+      <button id="cyes">▶ Play recorded "yes"</button>
+      <button id="cno">▶ Play recorded "no"</button>
+      <button id="reset">Reset chip</button>
+      <label>Gain <input type="range" id="gain" min="1" max="40" value="6" step="1"> <span id="gainv">6×</span></label>
+      <div class="meter" title="Speak so the bar reaches the marked zone"><b></b><i id="lvl"></i></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <svg viewBox="0 0 1100 360">
+      <!-- you -->
+      <rect class="box" x="10" y="120" width="130" height="110" rx="12"/>
+      <text class="t" x="75" y="165" text-anchor="middle">You</text>
+      <text class="s" x="75" y="188" text-anchor="middle">your voice</text>
+      <text class="s" id="saying" x="75" y="208" text-anchor="middle"></text>
+      <path class="wire" id="w_air" d="M140 175 H200" stroke-dasharray="4 6"/>
+      <!-- microphone -->
+      <rect class="box" x="200" y="110" width="150" height="130" rx="12"/>
+      <circle cx="275" cy="150" r="20" fill="#0a0e13" stroke="#3a4a5e" stroke-width="2"/>
+      <circle cx="275" cy="150" r="6" fill="#3a4a5e"/>
+      <text class="t" x="275" y="198" text-anchor="middle">I2S microphone</text>
+      <text class="s" x="275" y="218" text-anchor="middle">simulated device</text>
+      <path class="wire" id="w_sck" d="M450 140 H350"/><text class="s" x="400" y="132" text-anchor="middle">SCK uo[1]</text>
+      <path class="wire" id="w_ws"  d="M450 175 H350"/><text class="s" x="400" y="167" text-anchor="middle">WS uo[2]</text>
+      <path class="wire" id="w_sd"  d="M350 210 H450"/><text class="s" x="400" y="202" text-anchor="middle">SD ui[3]</text>
+      <!-- chip -->
+      <rect class="chip" x="450" y="60" width="330" height="230" rx="14"/>
+      <text class="t" x="615" y="88" text-anchor="middle">Demo chip (real Verilog)</text>
+      <rect class="box" x="468" y="105" width="140" height="70" rx="8"/>
+      <text class="t" x="538" y="133" text-anchor="middle">Engine 0</text>
+      <text class="s" x="538" y="153" text-anchor="middle">i2s_rx.s · 32 words</text>
+      <rect class="box" x="622" y="105" width="140" height="70" rx="8" id="voicebox"/>
+      <text class="t" x="692" y="133" text-anchor="middle">Voice block</text>
+      <text class="s" x="692" y="153" text-anchor="middle">1,699 numbers</text>
+      <path class="wire" id="w_st" d="M608 140 H622"/>
+      <rect class="box" x="468" y="195" width="140" height="70" rx="8"/>
+      <text class="t" x="538" y="223" text-anchor="middle">Host link</text>
+      <text class="s" x="538" y="243" text-anchor="middle">result register</text>
+      <rect class="box" x="622" y="195" width="140" height="70" rx="8"/>
+      <text class="t" x="692" y="223" text-anchor="middle">Engine 1</text>
+      <text class="s" x="692" y="243" text-anchor="middle">switch.s · 5 words</text>
+      <path class="wire" id="w_res" d="M692 175 V185 H538 V195"/>
+      <!-- microcontroller -->
+      <rect class="box" x="450" y="310" width="330" height="44" rx="10"/>
+      <text class="t" x="615" y="337" text-anchor="middle">Board microcontroller (simulated): reads answer, sends command</text>
+      <path class="wire" id="w_host" d="M538 265 V310"/>
+      <path class="wire" id="w_cmd" d="M692 310 V265"/>
+      <!-- fan -->
+      <path class="wire" id="w_fan" d="M780 215 H900"/><text class="s" x="840" y="207" text-anchor="middle">uo[4]</text>
+      <path class="wire" id="w_led" d="M780 250 H850 V300 H900"/><text class="s" x="820" y="268" text-anchor="middle">uo[5]</text>
+      <rect class="box" x="900" y="70" width="190" height="200" rx="14"/>
+      <text class="t" x="995" y="98" text-anchor="middle">Fan</text>
+      <circle cx="995" cy="175" r="62" fill="#0a0e13" stroke="#3a4a5e" stroke-width="2"/>
+      <g id="blades" transform="rotate(0 995 175)">
+        <path d="M995 175 q-14 -34 0 -56 q26 14 0 56Z" fill="#4cc2ff"/>
+        <path d="M995 175 q34 -14 56 0 q-14 26 -56 0Z" fill="#4cc2ff"/>
+        <path d="M995 175 q14 34 0 56 q-26 -14 0 -56Z" fill="#4cc2ff"/>
+        <path d="M995 175 q-34 14 -56 0 q14 -26 56 0Z" fill="#4cc2ff"/>
+      </g>
+      <circle cx="995" cy="175" r="9" fill="#e6edf3"/>
+      <text class="s" id="fantext" x="995" y="258" text-anchor="middle">off</text>
+      <rect class="box" x="900" y="280" width="190" height="44" rx="10"/>
+      <circle id="led" cx="930" cy="302" r="10" fill="#3a1614" stroke="#5a2a26"/>
+      <text class="t" x="1010" y="307" text-anchor="middle">"No" LED</text>
+    </svg>
+  </div>
+
+  <div class="two">
+    <div class="card">
+      <div class="num">The chip heard</div>
+      <div class="heard" id="heard">…</div>
+      <div class="stats">
+        <div class="stat"><b id="s_clk">0</b><span>chip clocks simulated</span></div>
+        <div class="stat"><b id="s_time">0.0 s</b><span>sound the chip has heard</span></div>
+        <div class="stat"><b id="s_lag">–</b><span>simulation behind your voice</span></div>
+        <div class="stat"><b id="s_words">0</b><span>words in the result register</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="num">What happened</div>
+      <div id="log"><div>Waiting for sound. Start the microphone or play a recording.</div></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="num">The chip's pins, straight from the simulation: the latest 1,100 chip clocks, one step per clock</div>
+    <canvas id="pins"></canvas>
+    <p style="margin-top:8px;font-size:13px">Honest notes: the voice model is a small demo (about 8 of 10 words on
+    new speakers) and was trained on close recordings, so set the gain until the level bar reaches the marked zone.
+    In this demo the microphone clock runs faster than a real microphone's, so the simulation can keep up with you.
+    The voice block is not part of the competition chip.</p>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let info = { clocks_per_sample: 516 }, fan = 0, fanSpeed = 0, angle = 0, lastWave = "", micOn = false, ctx, node, stream;
+fetch("/info").then(r => r.json()).then(j => info = j);
+
+function log(text) { const d = document.createElement("div"); d.textContent = new Date().toLocaleTimeString() + "  " + text;
+  $("log").prepend(d); while ($("log").children.length > 40) $("log").lastChild.remove(); }
+function flash(id, cls, ms) { const e = $(id); e.classList.add(cls); setTimeout(() => e.classList.remove(cls), ms); }
+
+// ---- events from the simulator: one per 32 ms of sound ----
+const es = new EventSource("/events");
+es.onmessage = (ev) => {
+  const m = JSON.parse(ev.data);
+  if (m.boot) { log(`Chip booted: ID 0x${m.id.toString(16).toUpperCase()}, programs loaded over the host link in ${m.clk.toLocaleString()} clocks`); return; }
+  $("s_clk").textContent = m.clk.toLocaleString();
+  $("s_time").textContent = (m.smp / 16000).toFixed(1) + " s";
+  $("s_words").textContent = m.res >> 8;
+  if (m.fed !== undefined) { const lag = (m.fed - m.smp) / 16000; $("s_lag").textContent = lag < 0.15 ? "none" : lag.toFixed(1) + " s"; }
+  ["w_sck", "w_ws", "w_sd", "w_st"].forEach(w => flash(w, "busy", 120));
+  flash("w_host", "busy", 120);
+  if (m.heard) {
+    const yes = m.heard === 1;
+    $("heard").textContent = yes ? "YES" : "NO"; $("heard").className = "heard " + (yes ? "yes" : "no");
+    flash("w_res", "on", 900); flash("w_cmd", "on", 900);
+    log(`Voice block decided ${yes ? "YES" : "NO"} → microcontroller read register 0x03 = 0x${m.res.toString(16)} → wrote ${yes ? 1 : 2} to engine 1`);
+  }
+  if (m.fan !== fan) { fan = m.fan; log(`Engine 1 set pin uo[4] to ${fan}: fan ${fan ? "ON" : "OFF"}`); }
+  $("w_fan").classList.toggle("on", !!m.fan); $("w_led").classList.toggle("red", !!m.led);
+  $("led").setAttribute("fill", m.led ? "#ff5448" : "#3a1614");
+  $("fantext").textContent = m.fan ? "running" : "off";
+  lastWave = m.wave; drawPins();
+};
+
+// ---- the fan spins up and down smoothly ----
+(function spin() { fanSpeed += ((fan ? 14 : 0) - fanSpeed) * 0.03; angle = (angle + fanSpeed) % 360;
+  $("blades").setAttribute("transform", `rotate(${angle} 995 175)`); requestAnimationFrame(spin); })();
+
+// ---- pin picture: SCK, WS, SD, fan ----
+function drawPins() {
+  const c = $("pins"), r = devicePixelRatio || 1, W = c.clientWidth, H = 150;
+  c.width = W * r; c.height = H * r; const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0);
+  const names = ["SCK uo[1]", "WS uo[2]", "SD ui[3]", "Fan uo[4]"], cols = ["#4cc2ff", "#7ee787", "#ffb454", "#ff7b72"];
+  const n = lastWave.length || 1, L = 90;
+  names.forEach((nm, i) => {
+    const y = 14 + i * 34; g.fillStyle = "#8b98a8"; g.font = "12px ui-monospace, Menlo, monospace"; g.fillText(nm, 8, y + 14);
+    g.strokeStyle = cols[i]; g.lineWidth = 1.5; g.beginPath();
+    for (let k = 0; k < lastWave.length; k++) {
+      const v = (parseInt(lastWave[k], 16) >> i) & 1, x = L + k / n * (W - L - 8), yy = y + (v ? 2 : 20);
+      k ? g.lineTo(x, yy) : g.moveTo(x, yy); g.lineTo(L + (k + 1) / n * (W - L - 8), yy);
+    }
+    g.stroke();
+  });
+}
+addEventListener("resize", drawPins); drawPins();
+
+// ---- sound to the simulator ----
+function send(int16) { return fetch("/audio", { method: "POST", body: int16.buffer }); }
+function level(rms) { $("lvl").style.width = Math.min(100, Math.sqrt(rms) * 220) + "%"; }
+
+$("gain").oninput = () => $("gainv").textContent = $("gain").value + "×";
+
+$("mic").onclick = async () => {
+  if (micOn) { node.disconnect(); stream.getTracks().forEach(t => t.stop()); ctx.close(); micOn = false;
+    $("mic").textContent = "🎙 Start microphone"; $("mic").className = "main"; $("saying").textContent = ""; level(0); return; }
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+  } catch (e) { log("Microphone not available: " + e.message + ". Open this page in Chrome at http://localhost and allow the microphone."); return; }
+  ctx = new AudioContext({ sampleRate: 16000 });              // the chip's microphone program expects 16 kHz
+  const src = ctx.createMediaStreamSource(stream);
+  node = ctx.createScriptProcessor(2048, 1, 1);
+  node.onaudioprocess = (e) => {
+    const x = e.inputBuffer.getChannelData(0), k = +$("gain").value, out = new Int16Array(x.length);
+    let sum = 0;
+    for (let i = 0; i < x.length; i++) { const v = Math.max(-1, Math.min(1, x[i] * k)); out[i] = v * 32767; sum += v * v; }
+    level(sum / x.length); send(out);
+  };
+  src.connect(node); node.connect(ctx.destination);
+  micOn = true; $("mic").textContent = "■ Stop microphone"; $("mic").className = "live"; $("saying").textContent = "listening…";
+  log("Microphone on: say \"yes\" or \"no\"");
+};
+
+async function playClip(name) {
+  const buf = await (await fetch("/clip/" + name, { method: "POST" })).arrayBuffer();   // the server also gives it to the chip
+  const pcm = new Int16Array(buf), ac = new AudioContext(), ab = ac.createBuffer(1, pcm.length, 16000);
+  ab.getChannelData(0).set(Float32Array.from(pcm, v => v / 32768));
+  const s = ac.createBufferSource(); s.buffer = ab; s.connect(ac.destination); s.start();
+  log(`Played the recorded "${name}" into the virtual microphone`);
+}
+$("cyes").onclick = () => playClip("yes");
+$("cno").onclick = () => playClip("no");
+$("reset").onclick = async () => { await fetch("/reset", { method: "POST" }); fan = 0; $("heard").textContent = "…";
+  $("heard").className = "heard"; log("Chip reset: power-on again"); };
+</script>
+</body>
+</html>

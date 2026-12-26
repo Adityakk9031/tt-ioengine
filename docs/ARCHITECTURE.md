@@ -143,16 +143,16 @@ it in use: a microphone program feeds a small voice detector.
 
 ## Area and speed
 
-From the finished Tiny Tapeout layout with the SRAM macro (local build, Dec 25, 2026). The macro is 417 x 336 um,
+From the finished Tiny Tapeout layout with the SRAM macro (local build, Dec 26, 2026). The macro is 417 x 336 um,
 in the bottom left corner. In brackets: the chip before the macro was added.
 
 | | |
 |---|---|
 | Area used | 41% of the 8x4 tiles: logic 0.35 mm², SRAM macro 0.14 mm², of 1.21 mm² (29%) |
 | Flip-flops | 2,718 (2,670) |
-| Logic gates | about 11,700, plus about 6,200 buffers added by the tools for timing and the clock |
+| Logic gates | about 11,900, plus about 6,400 buffers added by the tools for timing and the clock |
 | Spare time at 60 MHz | 1.55 ns in the worst case (125 °C, 1.08 V); 7.1 ns at normal conditions (1.85 ns; 7.3 ns) |
-| Slowest path out of the SRAM | 4.7 ns to spare in the worst case: the macro does not limit the speed |
+| Slowest path out of the SRAM (build of Dec 25) | 4.7 ns to spare in the worst case: the macro does not limit the speed |
 | Power | about 14 mW (tool estimate) |
 
 The largest parts are the program memory (1,024 flip-flops) and the recorder buffer (768). The area

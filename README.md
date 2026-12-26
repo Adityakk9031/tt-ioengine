@@ -1,4 +1,4 @@
-![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg) ![](../../workflows/fpga/badge.svg)
+![](../../workflows/gds/badge.svg) ![](../../workflows/docs/badge.svg) ![](../../workflows/test/badge.svg)
 
 # IO Engine: a programmable protocol emulator
 
@@ -8,7 +8,8 @@ on Tiny Tapeout (IHP CMOS5L, 8x4 tiles, 60 MHz).
 
 - **Two engines** run tiny programs, one instruction per clock, so pin timing is exact to 16.7 ns.
 - **A recorder** logs pin changes with timestamps: capture an unknown signal, work out the protocol,
-  then load a program that speaks it. (RP2040 PIO has no such thing.)
+  then load a program that speaks it. (RP2040 PIO has no such thing.) It holds 32 entries, or 1056 with
+  its SRAM macro switched on.
 - **A 4-pin host link** loads programs and moves data. New protocols need no new chip.
 
 ## Protocols so far
@@ -26,8 +27,23 @@ on Tiny Tapeout (IHP CMOS5L, 8x4 tiles, 60 MHz).
 
 The last four were written after the instruction set was finished, without adding anything to the hardware.
 
+**Two protocols at once:** the two engines run different programs from the one shared memory. Tested:
+SPI together with a UART transmitter (the UART frames stay exact to the clock edge), and I2C together with a
+UART receiver. The UART programs are the same files; only their pin setting changes.
+
+## Status (Dec 26, 2026)
+
+| | |
+|---|---|
+| Layout (Tiny Tapeout flow, on GitHub Actions) | `gds`, `precheck` and `gl_test` pass. The `gds` badge is red only because of the 3D viewer job (GitHub Pages is off) |
+| Speed | 60 MHz with 1.55 ns to spare in the worst case (125 °C, 1.08 V) |
+| Area | 41% of the 8x4 tiles, with one SRAM macro (1024 x 32) |
+| Tests | 49 chip tests, on the source code and on the gates of the layout; 48 assembler tests |
+| Not done | Nothing has run on real hardware. The IR drop report is switched off for the SRAM macro; the reason and our own checks are in [VERIFICATION.md](docs/VERIFICATION.md) |
+
 ## Read more
 
+- [Demo: see the simulation as pictures, check everything yourself](docs/DEMO.md) (open `demo/demo.html` in a browser)
 - [How it works: blocks, pins, host link, registers](docs/ARCHITECTURE.md)
 - [Instruction set](docs/ISA.md) and the assembler, `asm/ioasm.py`
 - [Verification: what is tested, and which bugs the tests catch](docs/VERIFICATION.md)

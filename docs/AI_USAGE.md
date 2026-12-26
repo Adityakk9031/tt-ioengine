@@ -2,7 +2,7 @@
 
 The competition asks entrants to describe how they used AI tools. This is a running log.
 
-Tool: Claude Code (Claude Opus 5.5, later Opus 5.6), used as a pair programmer. The owner gives each
+Tool: Claude Code (Claude Opus 5.5, later Opus 5.6, from Dec 25 Claude Fable 5.2), used as a pair programmer. The owner gives each
 step as a prompt, reviews the explanation and the code, and runs/reads the tests and waveforms.
 
 | Date       | Step | What the AI did | What the human did |
@@ -13,8 +13,7 @@ step as a prompt, reviews the explanation and the code, and runs/reads the tests
 | 2026-12-23 | Voice, protocols, chip build | Wrote four new protocol programs and their device models, the stream port, and the voice part (Python model, training, Verilog, tests). Ran the official Tiny Tapeout build locally in Docker, found why it missed 60 MHz, rewrote the engine's instruction fetch and tuned the build settings until the worst case passed. | Asked for everything to be completed, built and tested, and for an explanation of how the voice part plugs in; reviewing. |
 | 2026-12-25 | Handover | Wrote `CONTEXT.md`, `AGENTS.md` and the local chip-build scripts in `tools/`. | Decided to continue the project with a new AI session (Claude Fable). |
 | 2026-12-25 | Area study, SRAM trial (Claude Fable 5.2) | Read the handover and all sources, re-ran the tests. Studied how to use more area: measured each block's share with Yosys, read the competition rules, the IHP SRAM macro sizes and timing, and Tiny Tapeout's SRAM example. Rebuilt the old layout locally to check the tools (same timing as documented). Wrote the tests for a deep recorder buffer first, then `rec_buffer.v` (SRAM macro behind the recorder's FIFO), then put 18 bugs in on purpose. Then added the macro to the build settings (position, power stripes), built the layout and checked it. Then, for the voice demo: installed Verilator, downloaded two public speech sets, wrote `voice/model/stress.py` (harder tests), `voice/sim/` (fast simulation, 2.95 hours of speech compared with the model), `programs/i2s_rx_gain.s` and a trial layout script. A sub-agent read the competition page and FAQ and reported with quotes. | Chose the next step at each stop ("study the area options", "start the SRAM trial", "go"); reviewing. |
-
-- Dec 26, 2026: after the owner chose the chip with the memory block as the entry, the AI moved the local build scripts to LibreLane 3.1.0, rebuilt the layout and ran precheck and all 47 gate-level tests on it.
+| 2026-12-26 | Entry (Claude Fable 5.2) | Moved the local build scripts to LibreLane 3.1.0, rebuilt the layout, ran precheck and all 47 gate-level tests on it, committed and pushed, checked the GitHub build. Read all docs as a judge would and corrected outdated numbers. Wrote `test/test_two_protocols.py` (two protocols at once) and put 6 bugs in on purpose to check it. Built the visual demo page (`demo/`) from simulation data and wrote `docs/DEMO.md` with a video script. Built the live demo (`demo/live`): the real Verilog in Verilator, simulated microphone and fan, the owner's voice from the browser. | Chose the chip with the memory block as the entry; asked for the commit and push; chose the two-protocol test from the judge's list. |
 
 ## Problems found while building (honest log)
 
