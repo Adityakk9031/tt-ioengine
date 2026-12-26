@@ -33,7 +33,7 @@
   }},
 
   "//": "Timing repair: aim for time to spare (in ns) in the worst case (125 C, 1.08 V), first before routing and",
-  "//": "again when the wire routes are planned. The routed layout then has 1.85 ns to spare at 60 MHz.",
+  "//": "again when the wire routes are planned. The routed layout then has about 2 ns to spare at 60 MHz.",
   "PL_RESIZER_SETUP_SLACK_MARGIN": 3.5,
   "RUN_POST_GRT_DESIGN_REPAIR": 1,
   "RUN_POST_GRT_RESIZER_TIMING": 1,

@@ -5,7 +5,7 @@
 
 ## The machine
 
-Each engine is a tiny processor that runs a program from the shared 64-word program memory.
+Each engine is a tiny processor that runs a program from its own 64-word program memory.
 One instruction runs per clock cycle (60 MHz). `WAIT`, `DELAY`, `PULL` (FIFO empty) and
 `PUSH` (FIFO full) can hold the engine on the same instruction for more cycles.
 
@@ -88,6 +88,13 @@ Bits [15:13] are the opcode. "—" = unused, write 0.
   `fb = CRC[15] xor bit; CRC = (CRC << 1) xor (fb ? crc_poly : 0)`. Highest-bit-first CRC with
   the polynomial set by the host. For an 8-bit CRC, put the polynomial and start value in the top byte.
 
+### Two tricks used in the programs
+
+- **Compare a value** (there is no compare instruction): set `crc_poly=1` and put the expected bits, first bit at the
+  top, into CRC. Each `CRC PINS` then shifts in "was this bit different?". CRC is 0 only if all bits were equal.
+  `i2c_target.s` finds its own address this way.
+- **Look at several pins at the same moment:** `MOV OSR, ::PINS`, then `OUT X, 1` once per pin (with `out_msb=1`).
+
 ## Assembler (`asm/ioasm.py`)
 
 ```
@@ -109,5 +116,6 @@ python asm/ioasm.py programs/uart_tx.s -D BIT=6250 --origin 0 --format json
 - `SET PINS/PINDIRS` got a 4-bit mask, so a program can change one pin (e.g. SPI clock) without
   touching the others in the group.
 - `OUT` destination `11` is Y (v0: discard); `01` is pin directions (needed for open-drain data).
-- PC and jump addresses are 6 bits (64-word memory).
+- PC and jump addresses are 6 bits (64 words). Until Dec 27, 2026 both engines shared one 64-word memory; now each
+  engine has its own. The instructions did not change.
 - `JMP` condition `100` = OSR empty; `MOV` and `CRC` sources and destinations are now fixed.

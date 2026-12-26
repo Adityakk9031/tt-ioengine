@@ -24,22 +24,31 @@ on Tiny Tapeout (IHP CMOS5L, 8x4 tiles, 60 MHz).
 | `ws2812.s` | WS2812 / NeoPixel LEDs | 12 | Datasheet pulse widths |
 | `ps2_rx.s` | PS/2 keyboard | 7 | Python keyboard |
 | `jtag.s` | JTAG controller, 3.75 MHz | 12 | Python chip with the full TAP state machine |
+| `swd.s` | SWD (ARM debug), up to 6 MHz | 24 | Python debug port: line reset, IDCODE, register write and read, parity |
+| `onewire.s` | 1-Wire (for example DS18B20) | 34 | Python device that checks every slot time; serial number with CRC |
+| `can_tx.s` | CAN 2.0 sender, 500 kbit/s, with arbitration and ACK check | 35 | Python CAN nodes: bit stuffing, CRC, losing arbitration, a busy bus |
+| `can_rx.s` | CAN 2.0 listener that follows the sender's clock | 18 | Senders 1% fast and slow |
+| `spi_target.s` | **SPI device** (the chip is the target), mode 0, up to 2 MHz | 19 | Python SPI controller, also one that stops in the middle of a byte |
+| `i2c_target.s` | **I2C device** with its own address, 100 / 400 kHz | 60 | Python I2C controller, and our own `i2c.s` on the other engine |
 
-The last four were written after the instruction set was finished, without adding anything to the hardware.
+Everything from `i2s_rx.s` down was written after the instruction set was finished, without a new instruction.
 
-**Two protocols at once:** the two engines run different programs from the one shared memory. Tested:
+**Two protocols at once:** the two engines run different programs, each from its own 64-word memory. Tested:
 SPI together with a UART transmitter (the UART frames stay exact to the clock edge), and I2C together with a
 UART receiver. The UART programs are the same files; only their pin setting changes.
 
-## Status (Dec 26, 2026)
+**Both ends of a bus:** the chip can be the controller or the device. In one test it is both: engine 0 runs the I2C
+controller, engine 1 the I2C device, on the same two pins. In the CAN tests one engine sends while the other listens.
+
+## Status (Dec 27, 2026)
 
 | | |
 |---|---|
-| Layout (Tiny Tapeout flow, on GitHub Actions) | `gds`, `precheck` and `gl_test` pass. The `gds` badge is red only because of the 3D viewer job (GitHub Pages is off) |
-| Speed | 60 MHz with 1.55 ns to spare in the worst case (125 °C, 1.08 V) |
-| Area | 41% of the 8x4 tiles, with one SRAM macro (1024 x 32) |
-| Tests | 49 chip tests, on the source code and on the gates of the layout; 48 assembler tests |
-| Not done | Nothing has run on real hardware. The IR drop report is switched off for the SRAM macro; the reason and our own checks are in [VERIFICATION.md](docs/VERIFICATION.md) |
+| Layout (Tiny Tapeout flow) | Routing, LVS, precheck and the IR drop report are clean. The `gds` badge is red only because of the 3D viewer job (GitHub Pages is off) |
+| Speed | 60 MHz with 2.24 ns to spare in the worst case (125 °C, 1.08 V) |
+| Area | 48% of the 8x4 tiles, with one SRAM macro (1024 x 32) |
+| Tests | 60 chip tests, on the source code and on the gates of the layout; 48 assembler tests |
+| Not done | Nothing has run on real hardware |
 
 ## Read more
 

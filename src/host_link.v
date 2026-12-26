@@ -28,9 +28,10 @@ module host_link #(
     output reg  [7:0]  tx_byte,
     // program memory
     output wire        prog_we,
-    output wire [5:0]  prog_waddr,
+    output wire [6:0]  prog_waddr,   // [6] = which engine's memory, [5:0] = word
     output wire [15:0] prog_wdata,
-    output wire [5:0]  prog_raddr,
+    output wire        prog_rd,      // 1: the host is reading program memory now
+    output wire [6:0]  prog_raddr,
     input  wire [15:0] prog_rdata,
     // settings
     output reg  [1:0]  run,          // run[e] = 1: engine e is running
@@ -95,7 +96,7 @@ module host_link #(
 
   // ---- writes ----
   assign prog_we    = word_in && (cmd == CMD_WRITE_PROG);
-  assign prog_waddr = ptr[5:0];
+  assign prog_waddr = ptr[6:0];
   assign prog_wdata = {hi, rx_byte};
   assign fifo_wdata = {hi, rx_byte};
   assign fifo_push  = (word_in && (cmd == CMD_FIFO_WRITE)) ? (ptr[0] ? 2'b10 : 2'b01) : 2'b00;
@@ -105,7 +106,8 @@ module host_link #(
   // ---- reads ----
   // While the argument byte arrives, read at the argument itself; later, at ptr.
   wire [7:0] raddr = (state == S_ARG) ? rx_byte : ptr;
-  assign prog_raddr = raddr[5:0];
+  assign prog_raddr = raddr[6:0];
+  assign prog_rd    = (cmd == CMD_READ_PROG) && (state != S_CMD);
   assign fifo_pop   = (word_sent && (cmd == CMD_FIFO_READ)) ? (ptr[0] ? 2'b10 : 2'b01) : 2'b00;
   assign rec_pop    = word_sent && is_rec;
 

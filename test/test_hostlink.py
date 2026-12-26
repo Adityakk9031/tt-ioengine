@@ -41,17 +41,17 @@ async def test_registers_read_back(dut):
 
 @cocotb.test(timeout_time=15, timeout_unit="ms")
 async def test_program_memory(dut):
-    """Fill all 64 words with random data in one transaction, read back, then rewrite a few."""
+    """Fill all 128 words with random data in one transaction, read back, then rewrite a few."""
     await start(dut)
     host = Host(dut)
-    words = [random.randrange(1 << 16) for _ in range(64)]
+    words = [random.randrange(1 << 16) for _ in range(128)]
     await host.write_prog(0, words)
-    assert await host.read_prog(0, 64) == words
+    assert await host.read_prog(0, 128) == words
     # Write in the middle: only those words change.
     patch = [random.randrange(1 << 16) for _ in range(5)]
     await host.write_prog(20, patch)
     words[20:25] = patch
-    assert await host.read_prog(0, 64) == words
+    assert await host.read_prog(0, 128) == words
     assert await host.read_prog(22, 3) == words[22:25]
 
 
@@ -60,13 +60,13 @@ async def test_reset_clears_everything(dut):
     """After reset, program memory and registers are back to 0 (every flop resets)."""
     await start(dut)
     host = Host(dut)
-    await host.write_prog(0, [0xFFFF] * 64)
+    await host.write_prog(0, [0xFFFF] * 128)
     await host.write_reg(eng_reg(1, E_PINCFG), 0x1234)
     dut.rst_n.value = 0
     await ClockCycles(dut.clk, 5)
     dut.rst_n.value = 1
     await ClockCycles(dut.clk, 5)
-    assert await host.read_prog(0, 64) == [0] * 64
+    assert await host.read_prog(0, 128) == [0] * 128
     assert await host.read_reg(eng_reg(1, E_PINCFG)) == 0
 
 

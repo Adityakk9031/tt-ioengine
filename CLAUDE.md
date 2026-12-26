@@ -68,8 +68,8 @@ source ~/.venvs/tt-voice/bin/activate && ~/Documents/GitHub/tt-ioengine/voice/te
 
 ## Roadmap
 
-Done (Dec 23, 2026): steps 1-5, I2S / WS2812 / PS/2 / JTAG programs, stream port, voice block (in `voice/`),
-chip layout that meets 60 MHz in the worst case (settings in `src/config.json`, reasons in `docs/DECISIONS.md`).
+Done (Dec 27, 2026): steps 1-5, 16 protocol programs, stream port, voice block (in `voice/`), SRAM recorder buffer,
+64 words of program memory for each engine, chip layout that meets 60 MHz in the worst case (settings in `src/config.json`, reasons in `docs/DECISIONS.md`).
 Next: see "What is left" in `CONTEXT.md`. Submit before Jan 18, 2027 (AoE).
 
 After any change in `src/`, the layout must be built and checked again (timing in all three corners).

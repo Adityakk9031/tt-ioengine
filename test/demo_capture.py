@@ -97,8 +97,8 @@ async def capture(dut):
     one = lows[len(lows) // 2]
     scenes.append({
         "id": "two", "title": "Two protocols at the same time",
-        "text": "Engine 0 runs the SPI program (17 words), engine 1 runs the UART program (12 words), both from the "
-                "same 64-word memory. SPI moves 36 bytes each way at 3.75 MHz while the UART sends \"Hi X!\" at "
+        "text": "Engine 0 runs the SPI program (17 words), engine 1 runs the UART program (12 words), each from "
+                "its own 64-word memory. SPI moves 36 bytes each way at 3.75 MHz while the UART sends \"Hi X!\" at "
                 "115200 baud. Zoom in: one UART bit is as long as several SPI bytes.",
         "end": round((cycles() - t0) * NS),
         "views": [{"label": "Whole run", "t0": 0, "t1": round((cycles() - t0) * NS)},

@@ -4,7 +4,7 @@
  *
  * Blocks (docs/ARCHITECTURE.md):
  *   host link   : SPI target on ui[0..2] / uo[0]; loads programs, settings, FIFO data
- *   prog_mem    : 64 x 16-bit program memory, shared by both engines
+ *   prog_mem    : 64 x 16-bit program memory, one for each engine
  *   engine 0, 1 : run protocol programs (docs/ISA.md)
  *   FIFOs       : 4 words each way between the host and each engine
  *   recorder    : logs pin changes with timestamps (32 entries, or 1056 with its SRAM macro)
@@ -83,7 +83,8 @@ module io_core #(
   );
 
   wire        prog_we;
-  wire [5:0]  prog_waddr, prog_raddr_h;
+  wire        prog_rd;
+  wire [6:0]  prog_waddr, prog_raddr_h;
   wire [15:0] prog_wdata, prog_rdata_h;
   wire [1:0]  run;
   wire [5:0]  e0_start, e1_start;
@@ -118,6 +119,7 @@ module io_core #(
       .prog_we   (prog_we),
       .prog_waddr(prog_waddr),
       .prog_wdata(prog_wdata),
+      .prog_rd   (prog_rd),
       .prog_raddr(prog_raddr_h),
       .prog_rdata(prog_rdata_h),
       .run       (run),
@@ -154,19 +156,35 @@ module io_core #(
   );
 
   // ---------------- program memory ----------------
-  prog_mem u_mem (
-      .clk    (clk),
-      .rst_n  (rst_sync_n),
-      .we     (prog_we),
-      .waddr  (prog_waddr),
-      .wdata  (prog_wdata),
-      .raddr0 (fetch0),
-      .rdata0 (instr0),
-      .raddr1 (fetch1),
-      .rdata1 (instr1),
-      .raddr_h(prog_raddr_h),
-      .rdata_h(prog_rdata_h)
+  // Each engine has its own 64 words. For the host they are one list of 128 words:
+  // 0..63 = engine 0, 64..127 = engine 1 (address bit 6 chooses).
+  prog_mem u_mem0 (
+      .clk  (clk),
+      .rst_n(rst_sync_n),
+      .we   (prog_we && !prog_waddr[6]),
+      .waddr(prog_waddr[5:0]),
+      .wdata(prog_wdata),
+      .raddr(fetch0),
+      .rdata(instr0)
   );
+
+  prog_mem u_mem1 (
+      .clk  (clk),
+      .rst_n(rst_sync_n),
+      .we   (prog_we && prog_waddr[6]),
+      .waddr(prog_waddr[5:0]),
+      .wdata(prog_wdata),
+      .raddr(fetch1),
+      .rdata(instr1)
+  );
+
+  // The host reads a program through the engine's own read port. A stopped engine always looks at its
+  // start address, so while the host reads we give it the host's address instead.
+  // (This costs a running engine no time.) The host reads 0 from the memory of a running engine.
+  wire [5:0] start0 = (prog_rd && !prog_raddr_h[6]) ? prog_raddr_h[5:0] : e0_start;
+  wire [5:0] start1 = (prog_rd &&  prog_raddr_h[6]) ? prog_raddr_h[5:0] : e1_start;
+  assign prog_rdata_h = prog_raddr_h[6] ? (run[1] ? 16'd0 : instr1)
+                                        : (run[0] ? 16'd0 : instr0);
 
   // ---------------- stream port ----------------
   // The chosen engine sees "full" when the block is not ready, and its words skip the FIFO.
@@ -189,7 +207,7 @@ module io_core #(
   // ---------------- the two engines ----------------
   engine u_eng0 (
       .clk(clk), .rst_n(rst_sync_n), .run(run[0]),
-      .start_addr(e0_start), .pincfg(e0_pincfg), .shiftcfg(e0_shift), .crc_poly(e0_poly),
+      .start_addr(start0), .pincfg(e0_pincfg), .shiftcfg(e0_shift), .crc_poly(e0_poly),
       .pc(pc0), .fetch_addr(fetch0), .fetch_data(instr0),
       .pins_in(pins_in), .pins_out(out0), .pins_dir(dir0),
       .txf_empty(txe0), .txf_data(txd0), .txf_pop(txpop0),
@@ -199,7 +217,7 @@ module io_core #(
 
   engine u_eng1 (
       .clk(clk), .rst_n(rst_sync_n), .run(run[1]),
-      .start_addr(e1_start), .pincfg(e1_pincfg), .shiftcfg(e1_shift), .crc_poly(e1_poly),
+      .start_addr(start1), .pincfg(e1_pincfg), .shiftcfg(e1_shift), .crc_poly(e1_poly),
       .pc(pc1), .fetch_addr(fetch1), .fetch_data(instr1),
       .pins_in(pins_in), .pins_out(out1), .pins_dir(dir1),
       .txf_empty(txe1), .txf_data(txd1), .txf_pop(txpop1),

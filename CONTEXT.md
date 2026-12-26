@@ -1,13 +1,14 @@
 # CONTEXT.md: everything a new session needs
 
 Written on Dec 25, 2026, to hand the project over to a new AI session that has not seen the earlier chat.
-Last update: Dec 26, 2026. Details live in `docs/`; this file gives the whole picture and says where to look.
+Last update: Dec 27, 2026. Details live in `docs/`; this file gives the whole picture and says where to look.
 
 **In one paragraph:** we are building an open-source chip that can speak almost any digital protocol, because the
 protocols are small programs and not fixed hardware. The chip is designed, tested and laid out, and it is on `main`.
-Since Dec 26 it holds a memory block (SRAM macro) that makes the recorder 33 times deeper. GitHub built this version:
-layout, timing at 60 MHz, precheck and gate-level tests all passed. What is left: one open question to the organizers
-(the IR drop report), GitHub Pages, the submission itself, and optional extras (more protocols, real hardware).
+It has two engines with 64 words of program memory each, a recorder with a memory block (SRAM macro), and programs for UART, SPI, I2C,
+I2S, WS2812, PS/2, JTAG, SWD, 1-Wire and CAN, some of them in the device role too. The layout meets 60 MHz with 2.24 ns to spare,
+and the power report that the competition asks for is clean. What is left: GitHub Pages, the submission itself, and
+optional extras (real hardware, USB).
 
 ## 1. The goal
 
@@ -40,62 +41,50 @@ The [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com
 - They often ask "what is going on": give a short status table, what is running, and what they must do.
 - They chose the repo name `tt-ioengine` and a public repo.
 
-## 3. Where we are (Dec 26, 2026)
+## 3. Where we are (Dec 27, 2026)
 
 | Part | State |
 |------|-------|
 | Two engines, host link, FIFOs, recorder (`src/`) | Done, tested |
-| Deep recorder buffer: SRAM macro 1024 x 32 (`src/rec_buffer.v`) | Done, tested; in the entry since Dec 26 |
+| Program memory: 64 words **for each engine** (since Dec 27; before, 64 words shared) | Done, tested |
+| Deep recorder buffer: SRAM macro 1024 x 32 (`src/rec_buffer.v`) | Done, tested |
 | Instruction set v1 and assembler | Done, 48 tests |
-| UART, SPI modes 0-3, I2C 100/400 kHz | Done, tested against Python models |
-| I2S microphone (also with gain), WS2812, PS/2, JTAG | Done, as programs only |
-| Chip tests | 49 of 49 pass, on the source code and on the real gates (locally; GitHub's last build ran the 47 that existed then) |
-| Layout | Done: 1.550 ns to spare at 60 MHz in the worst case (125 °C, 1.08 V), hold 0.058 ns, 0 routing errors, LVS match, precheck 10 of 10. Area used: 41% |
-| GitHub: `docs`, `test`, `gds`, `precheck`, `gl_test` | **All passed** on commit `e4c837e` ([run 51840556330](https://github.com/Adityakk9031/tt-ioengine/actions/runs/51840556330), `gds` took 42 min) |
-| GitHub: `viewer` | Fails: GitHub Pages is off. Only the 3D picture; but it turns the run red |
-| IR drop report | Switched off. **Open question to the organizers**, see below |
-| Voice demo (`voice/`, not in the chip) | Works in simulation, 14 tests; 2.95 hours of speech equal to the model in a fast simulation |
+| 16 protocol programs (`programs/`, table in `README.md`) | Done, tested against Python device models |
+| Device role: SPI target, I2C target | Done. The chip can talk to itself over I2C |
+| Chip tests | 60 of 60 pass, on the source code and on the real gates |
+| Layout (local build `own64` in `~/tt-work`) | 2.24 ns to spare at 60 MHz in the worst case, hold 0.081 ns, 0 routing errors, LVS match, precheck 10 of 10, 48% of the area |
+| IR drop report | **On and clean** since Dec 27: all VPWR and VGND shapes connected, worst drop 0.29 mV |
+| GitHub | `gds`, `precheck` and `gl_test` passed on `e4c837e`. The runs of `95dada1` and of the newest chip commit had not finished when this was written: **check them first** |
+| Voice demo (`voice/`, not in the chip) | Works in simulation, 14 tests |
+| Demo page and live demo (`demo/`, guide `docs/DEMO.md`) | Work. The live demo was tested with two recordings, not with a live microphone |
 | Submission | **Not done.** The form comes by email |
 | Real hardware | Nothing tested. No FPGA, no real sensor, no demo board |
 | Host code for the RP2350 | Not written |
 
-All tests were run again on Dec 26 after the last change: 49 chip, 48 assembler, 14 voice, all pass.
-`test/test_two_protocols.py` (Dec 26) runs two different protocols at once, one per engine: SPI + UART transmitter,
-I2C + UART receiver. 6 bugs on purpose, all caught. No chip change.
-`demo/demo.html` (Dec 26): a page that shows four simulation scenes as pictures, for the owner and for a demo video;
-built by `test/demo_capture.py` and `demo/make_demo.py`. Guide and video script: `docs/DEMO.md`. Draft post texts are in `docs/POSTS.local.md`, on the owner's computer only.
-`demo/live/` (Dec 26): live demo. `python demo/live/live.py` (tt-voice environment), then http://localhost:8765 in Chrome:
-speak "yes"/"no", the real Verilog of the voice demo chip runs in Verilator and switches a simulated fan. Tested with
-the two recordings only; a live microphone has not been tried yet.
+Draft texts for posts are in `docs/POSTS.local.md`, on the owner's computer only (not in git).
 
 About GitHub:
-- `gds` stops with an error if worst-case timing fails, so "passed" also means that the timing is fine on GitHub.
-- After the owner turns on Pages (repo Settings → Pages → Source: GitHub Actions), only the failed job needs a rerun:
-  `gh run rerun 51840556330 --repo Adityakk9031/tt-ioengine --failed`.
-- Every push that is not marked starts a new run: `gds` about 45 minutes (90 before, when Magic's check was on), then `gl_test` about 50 more.
-  For changes to text only, put `[skip ci]` in the commit message. **The last commit that changes `src/` or
-  `src/config.json` needs a full green run**; today that is `e4c837e`.
+- `gds` stops with an error if worst-case timing or the IR drop report fails, so "passed" also means that both are fine there.
+- `viewer` fails until the owner turns on Pages (repo Settings → Pages → Source: GitHub Actions). It is only the 3D picture, but it
+  turns the run red. Afterwards only the failed job needs a rerun: `gh run rerun <run id> --repo Adityakk9031/tt-ioengine --failed`.
+- Every push that is not marked starts a new run: `gds` about 45 minutes, then `gl_test` about 50 more. For changes to text
+  only, put `[skip ci]` in the commit message. **The last commit that changes `src/` or `src/config.json` needs a full run.**
 
-### The entry: the chip with the memory block
+### The entry, and older versions to fall back to
 
-**Dec 26, 2026: the owner decided that the chip with the memory block is the entry.**
-Fallback, if the organizers reject the switched-off IR drop report: commit `756d7e6` (no memory block, 29% of the
-area, 1.85 ns to spare; its `gds`, `precheck` and `gl_test` passed on GitHub in run 51792139116).
+| Commit | Chip | State |
+|--------|------|-------|
+| newest on `main` | Own program memory for each engine, SRAM recorder, IR drop report on | The entry |
+| `95dada1` | One shared 64-word memory, SRAM recorder, IR drop report on | Same design as `e4c837e`, which passed `gds`, `precheck` and `gl_test` on GitHub |
+| `756d7e6` | No SRAM macro, 29% of the area | Passed everything, also on GitHub (run 51792139116) |
 
-Why a memory block: logic alone can grow only about 1.4 times before the wiring fails, so more area means SRAM macros.
-
-| Part | State |
-|------|-------|
-| `src/rec_buffer.v`: SRAM macro behind the 32-entry FIFO, switched on by REC_CTRL bit 2 (off after reset), REC_COUNT at 0x43 | 6 extra tests; 18 bugs on purpose all caught. With bit 2 = 0 the SRAM is never used, so the chip works even if the macro fails on silicon |
-| Layout (`src/config.json`, `librelane_plugin_sram_pdn.py` and `odb_stripes.py` in the repo root, `src/pdn_cfg.tcl`) | Local build `entry1` in `~/tt-work` (LibreLane 3.1.0, as on GitHub) and GitHub run 51840556330: both pass |
-| Power for the macro | Done the way Tiny Tapeout's SRAM example does it (step `ExtendPowerStripes`; files copied unchanged, Apache 2.0). We did not edit the macro's outline (LEF) file; the competition FAQ forbids that |
-| IR drop report | Switched off (`RUN_IRDROP_REPORT 0`). With it on, the build stops with 17 "shorts" at the macro, on LibreLane 3.1.0rc1 and 3.1.0. They are false: the macro's outline file blocks a Metal4 strip where its real layout has no metal. Known problem: issues 1 and 4 of https://github.com/TinyTapeout/ttihp-cmos5l-sram-example, no answer from the maintainers yet. Our own checks: `docs/VERIFICATION.md` |
-| Program memory in SRAM (256 words per engine) | Idea only. The flip-flop memory read costs about 8 ns of the slowest path. Not studied further |
-
-**The open question.** The competition FAQ says: "check that LVS matches and that the IR-drop report says all
-VPWR/VGND shapes are connected". LVS matches, but we cannot show that report. **Owner: ask the organizers
-(asic-competition@janestreet.com) or Tiny Tapeout's Discord whether a switched-off report with our own checks is
-accepted.** Look at the two issues again before the submission: a fix may come. If the answer is no, go back to `756d7e6`.
+- **The IR drop report.** The competition FAQ asks for it. With an SRAM macro the plain report stops with false shorts, because the macro's
+  outline file (LEF) marks an empty Metal4 strip as blocked (issues 1 and 4 of
+  https://github.com/TinyTapeout/ttihp-cmos5l-sram-example). `librelane_plugin_irdrop.py` runs the real report on a scratch copy
+  with a corrected outline; the chip uses the original files. Details and fault tests: `docs/VERIFICATION.md`. If Tiny Tapeout
+  publishes its own fix, use that instead: remove `Project.IRDropReport` from `src/config.json` and the three `irdrop` files.
+- **Power for the macro** comes from Tiny Tapeout's step `ExtendPowerStripes` (`librelane_plugin_sram_pdn.py`, `odb_stripes.py`).
+- With REC_CTRL bit 2 = 0 the SRAM is never used, so the chip works even if the macro fails on silicon.
 
 ### Voice work (Dec 25-26, 2026)
 
@@ -133,7 +122,8 @@ Top module `tt_um_adityakk9031_ioengine`. Full description: `docs/ARCHITECTURE.m
 
 - **Two engines** (`engine.v`): tiny processors, one 16-bit instruction per 60 MHz clock (16.7 ns). 8 opcodes: JMP, WAIT,
   SET, OUT, IN, DELAY, PUSH/PULL, MOV/CRC. Registers: X, Y, OSR, ISR, CRC (16 bits each).
-- **Program memory** (`prog_mem.v`): 64 words, flip-flops, shared by both engines.
+- **Program memory** (`prog_mem.v`, used twice): 64 words for each engine, flip-flops. For the host: words 0..63 = engine 0,
+  64..127 = engine 1. The host can read a program back only while that engine is stopped.
 - **Host link** (`spi_target.v`, `host_link.v`): 4-pin SPI, up to about 6 MHz. The demo board's RP2350 loads programs and
   settings. The chip forgets everything without power.
 - **FIFOs** (`fifo.v`): 4 words each way per engine.
@@ -142,8 +132,8 @@ Top module `tt_um_adityakk9031_ioengine`. Full description: `docs/ARCHITECTURE.m
   This is our main difference from RP2040 PIO: record an unknown signal, work out the protocol, then speak it.
 - **Stream port** (in `io_core.v`): a socket for a plug-in block. Switched off in this chip (`HAS_STREAM = 0`).
 
-Program sizes in words (64 in total for both engines): i2c 41, i2s_rx_gain 38, i2s_rx 32, spi_cpha1 18, spi_cpha0 17, uart_rx 13,
-uart_tx 12, ws2812 12, jtag 12, ps2_rx 7. **So the program memory is the first real limit.**
+Program sizes in words (64 per engine): i2c_target 60, i2c 41, i2s_rx_gain 38, can_tx 35, onewire 34, i2s_rx 32, swd 24,
+spi_target 19, can_rx 18, spi_cpha1 18, spi_cpha0 17, uart_rx 13, uart_tx 12, ws2812 12, jtag 12, ps2_rx 7.
 
 Things that are easy to get wrong:
 - An engine reads the next instruction while it runs the current one. Write programs only while the engine is stopped.
@@ -179,7 +169,7 @@ The folder is called `jane street`; the space breaks `make`. **Always use the li
 | Chip tests | `cd test && ./run_parallel.sh` (or `make`) | 15-30 s |
 | Assembler tests | `python -m pytest asm` | 1 s |
 | Voice tests (uses `~/.venvs/tt-voice`) | `voice/test/run.sh` | 4-7 min |
-| Local chip build, timing, precheck, gate tests | see `tools/README.md` | about 1 h in all |
+| Local chip build, timing, precheck, gate tests | see `tools/README.md` | about 30-60 min in all |
 
 On a new computer: install Icarus Verilog, then make the two environments (paths without spaces):
 
@@ -205,13 +195,18 @@ python3 -m venv ~/.venvs/tt-voice && ~/.venvs/tt-voice/bin/pip install -r voice/
   own limit), a large hold margin (puts delay cells on slow paths), the default synthesis strategy `DELAY 4` (too many
   wires; we use `AREA 0`).
 - **Wiring space is the limit, not cell area:** the process has only three metal layers for signals.
-- **Small leftovers** (layout with the macro): 12 gates with slightly too much load, 10 slow signals at 125 °C. Hold is
-  met by only 0.058 ns (on top of 0.25 ns safety). The build accepts all of these.
-- **SRAM macro:** the normal power step cannot connect it, and the IR drop report gives false shorts. See section 3.
+- **Small leftovers:** 20 slow signals at 125 °C. Hold is met by only 0.081 ns (on top of 0.25 ns safety). The build accepts these.
+- **Read ports cost wires:** one shared program memory of 128 words with three read ports needed 76% more wire and could not be
+  routed. Two memories of 64 words with one read port each need less wire than the old single one.
+- **SRAM macro:** the normal power step cannot connect it, and the plain IR drop report gives false shorts. Both have their own
+  build step now. See section 3.
 - **Reading the recorder slowly:** after 65535 ticks without a change it adds a marker entry, so a test that reads
   for a long time must stop the recorder first.
 
 **Verilog and tests:**
+- Device models that answer instantly hide bugs. Make them as slow and as awkward as the protocol allows.
+- Run `make` and the scripts through the link without a space; inside a worktree use
+  `~/Documents/GitHub/tt-ioengine/.claude/worktrees/...`.
 - A Verilog *function* that reads outside signals is not re-run when they change. Use `always @(*)`.
 - A synchronous reset gave false X values in gate-level simulation. We use the flip-flops' asynchronous reset pin.
 - Tests can pass and still miss bugs. We put 32 bugs into the design on purpose; 5 got through at first and led to new
@@ -224,41 +219,34 @@ More: "Problems found" in `docs/AI_USAGE.md`, and `docs/VERIFICATION.md`.
 ## 8. What is left
 
 **Must do (without these there is no valid entry)**
-1. Done: `gds`, `precheck` and `gl_test` are green on GitHub for commit `e4c837e`.
-2. **Owner: ask the organizers about the switched-off IR drop report** (section 3). If they say no: go back to `756d7e6`.
-3. Owner: turn on GitHub Pages, then rerun the failed `viewer` job, so the run is green.
-4. Owner: make sure you are signed up and have the submission form by email.
-5. Read all docs once as a judge would. The write-up counts heavily. Not done yet.
-6. Submit before the deadline (Jan 18, 2027 AoE), not on the last day.
+1. Check that the GitHub run of the newest chip commit passed (`gds`, `precheck`, `gl_test`).
+2. Owner: turn on GitHub Pages, then rerun the failed `viewer` job, so the run is green.
+3. Owner: make sure you are signed up and have the submission form by email.
+4. Read all docs once as a judge would. The write-up counts heavily.
+5. Submit before the deadline (Jan 18, 2027 AoE), not on the last day.
 
 **Should do (biggest gain for the judges)**
 
-7. **Use more of the area.** We use 41% (was 29%), and they favour full designs. Ideas, best first:
-   - A larger program memory in a second SRAM macro. Removes our first real limit (64 words). It changes the read
-     timing of the engine, needs a new layout, and three readers share the memory.
-   - Two more engines: more protocols at the same time.
-   - Small helper hardware that programs can use for USB and Ethernet: bit stuffing, line coding, clock recovery.
-   Wiring will be the problem, not cells. Any change in `src/` needs a new layout, precheck and gate tests.
-8. **More protocols as programs** (cheap, no chip change): SWD, CAN, 1-Wire, SPI target, I2C target. (Done Dec 26: a test
-   that runs two different protocols at once.) A program in the target role is the next best thing to show.
-9. **Stretch: low-speed USB** (1.5 Mbit/s = 40 clocks per bit, looks possible). 10 Mbit Ethernet is only 6 clocks per bit
-   and probably needs helper hardware. Neither has been studied in detail.
-10. **Random and formal tests** for the engine. The page names both as methods they like.
+6. **Low-speed USB** (stretch goal; 1.5 Mbit/s = 40 clocks per bit, looks possible as a program with the host's help). 10 Mbit Ethernet
+   is only 6 clocks per bit and probably needs helper hardware. Neither has been studied in detail.
+7. **Random and formal tests** for the engine. The page names both as methods they like.
+8. **Use more of the area.** We use 48%. Wiring went down with the separate memories (37% of the wire space, was 46%), so there is room:
+   small helper hardware for USB and Ethernet (bit stuffing, line coding, clock recovery), or two more engines.
+   Any change in `src/` needs a new layout, precheck and gate tests.
 
 **Nice to have**
 
-11. **Real hardware.** The design needs more than the 5,280 logic cells of the FPGA used by Tiny Tapeout's `fpga`
+9. **Real hardware.** The design needs more than the 5,280 logic cells of the FPGA used by Tiny Tapeout's `fpga`
     action (UP5K), so **it does not fit**. Use a larger FPGA (for example an ECP5 board), or build a small version
     with one engine for the test. The SRAM macro needs a replacement there (a block RAM).
-12. **Host code for the RP2350** (MicroPython): load a program, move data, read the recorder. Then a short demo video.
-13. Voice demo, way 1: the integer math of `voice/model/voice_model.py` on the RP2350.
-14. Voice chip (way 2): fix the two slow paths, then precheck and gate tests. Only if the owner wants it.
+10. **Host code for the RP2350** (MicroPython): load a program, move data, read the recorder. Then a short demo video.
+11. Voice demo, way 1: the integer math of `voice/model/voice_model.py` on the RP2350.
+12. Voice chip (way 2): fix the two slow paths, then precheck and gate tests. Only if the owner wants it.
 
-**Suggested plan (a proposal; the owner decides):** items 2-4 now. Freeze `src/` by Jan 8, so there is time for the
+**Suggested plan (a proposal; the owner decides):** items 1-3 now. Freeze `src/` by Jan 8, so there is time for the
 layout, gate-level tests and the write-up. Submit by Jan 15.
 
-**Open questions for the owner:** Did the submission form arrive? What did the organizers answer about the IR drop
-report? Is there an FPGA board, and which one? Is anyone else on the team?
+**Open questions for the owner:** Did the submission form arrive? Is there an FPGA board, and which one? Is anyone else on the team?
 
 **Not verified anywhere:** real silicon or an FPGA; the voltage drop inside the SRAM macro; the macro's timing in
 gate-level simulation (the tests use its simple model without delays; timing analysis covers it).
@@ -275,9 +263,10 @@ gate-level simulation (the tests use its simple model without delays; timing ana
 | Dec 25 | Study the area options; start the SRAM trial | Deep recorder buffer with an SRAM macro: tests first, then Verilog, then the layout |
 | Dec 25 | Research the requirements; test the voice part deeply in simulation | Competition page and FAQ read; harder voice tests, Verilator run, gain program, trial layout of the voice chip |
 | Dec 26 | "Memory-block chip" is the entry; commit and push | Rebuilt with LibreLane 3.1.0, precheck, 47 gate tests; pushed as `e4c837e`; GitHub build green except `viewer` |
+| Dec 27 | Check the official rules on the IR drop report, fix it, add what the AI had suggested, finish | Report on and clean; SPI and I2C target, SWD, 1-Wire, CAN; own program memory for each engine; new layout |
 
 The owner's original plan, in short:
-- Two small engines run tiny programs from shared memory to speak UART, SPI and I2C.
+- Two small engines run tiny programs from shared memory to speak UART, SPI and I2C. (Now each has its own memory.)
 - A recorder logs pin changes with timestamps, for reverse engineering: the main difference from RP2040 PIO.
 - The demo board's microcontroller loads the programs over a host link.
 - Later, a stream port where an AI block can plug in; not in `src/` at first. (The port is now in `src/`, switched off. The

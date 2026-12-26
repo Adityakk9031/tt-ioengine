@@ -21,14 +21,16 @@ Waveform of the last run: `test/tb.fst`.
 | `test/test.py` | 2 | Outputs idle after reset; chip ID over the host link |
 | `test/test_uart_tx.py` | 4 | Step 1 hard-wired UART (now the golden reference): random bytes at 9600/115200, back-to-back, reset mid-byte |
 | `test/test_hostlink.py` | 5 | All registers read back at 1.5 / 3.75 / 6 MHz host SCK; full program memory write/read; reset clears every flop; FIFOs both ways on both engines; the stream port is off and cannot be turned on |
-| `test/test_engine.py` | 14 | Exact cycle timing of SET/DELAY/JMP; X/Y loops; WAIT level/edge and its latency; OUT/IN in all 4 shift modes against a Python model; PUSH/PULL blocking and NOBLOCK; MOV invert/reverse/pins/PC; JMP PIN/OSRE; CRC-16/CCITT against Python; stop releases pins; two engines at once; two reads of the same register in a row (a bug found this way, see below); reset acts without waiting for a clock edge; `MOV PC` really jumps; `JMP PIN` with any pin of the group |
+| `test/test_engine.py` | 16 | Exact cycle timing of SET/DELAY/JMP; X/Y loops; WAIT level/edge and its latency; OUT/IN in all 4 shift modes against a Python model; PUSH/PULL blocking and NOBLOCK; MOV invert/reverse/pins/PC; JMP PIN/OSRE; CRC-16/CCITT against Python; stop releases pins; two engines at once; two reads of the same register in a row (a bug found this way, see below); reset acts without waiting for a clock edge; `MOV PC` really jumps; `JMP PIN` with any pin of the group; each engine has its own 64 words, up to the last one; the host can read a program back, but not from a running engine, and does not disturb it |
 | `test/test_uart.py` | 2 | `uart_tx.s` gives **edge-for-edge the same frames** as the hard-wired UART (step 2 proof), at 115200 and 9600; `uart_rx.s` receives random bytes, with the sender 2% fast and slow, and drops a byte with a bad stop bit |
 | `test/test_spi.py` | 1 | SPI modes 0, 1, 2, 3 at 3.75 and 7.5 MHz: 16 random bytes each way against a Python SPI peripheral that checks clock idle level and edge count |
 | `test/test_i2c.py` | 2 | 100 kHz and 400 kHz against a fake I2C sensor: register read, multi-byte write and read-back, repeated START, NACK from a missing address, SCL frequency and the spec minimum low/high times; clock stretching by the sensor |
 | `test/test_recorder.py` | 6 | Exact deltas; a new recording throws away old entries; prescaler; 0xFFFF marker on long gaps; trigger pattern; stop when full; reverse-engineers an unknown UART (finds 57600 baud and the bytes from the log alone); watches the chip's own outputs |
 | `test/test_recorder_deep.py` | 6 | The recorder's SRAM buffer, with IHP's own simulation model of the macro: 300 entries kept with the host not reading; exactly 1056 entries, then full; without the deep bit it is the old 32-entry recorder; a new recording clears the SRAM too; the host reads while the pins change on every clock; a new recording started at each of 40 moments while an entry is on its way through the SRAM |
 | `test/test_more_protocols.py` | 5 | Protocols added **after** the engine was finished, with no RTL change: I2S microphone (exact 16 kHz; and with gain: any 16 of the 24 bits), WS2812 LEDs (every pulse width), PS/2 keyboard, JTAG (reads the IDCODE from a model with the full 16-state TAP controller) |
-| `test/test_two_protocols.py` | 2 | Two different protocols at the same time, one per engine, from the shared program memory: SPI (40 bytes both ways, exact clock) with a UART transmitter whose frames still equal the hard-wired UART edge for edge; I2C at 400 kHz (write, read back, spec minimum times) with a UART receiver. Both check that the two really overlap in time |
+| `test/test_two_protocols.py` | 2 | Two different protocols at the same time, one per engine: SPI (40 bytes both ways, exact clock) with a UART transmitter whose frames still equal the hard-wired UART edge for edge; I2C at 400 kHz (write, read back, spec minimum times) with a UART receiver. Both check that the two really overlap in time |
+| `test/test_target_roles.py` | 4 | The chip as the **device** on the bus. SPI target: random bytes both ways at 1 and 2 MHz, no reply ready, a controller that stops in the middle of a byte. I2C target at 100 and 400 kHz: other addresses ignored, writes, reads with a repeated START, NACK, SCL held while the host prepares a byte, SDA changing right after SCL. **The chip talks to itself:** engine 0 is the I2C controller, engine 1 the device |
+| `test/test_bus_protocols.py` | 5 | SWD: line reset, IDCODE, register write and read-back, parity, never two drivers on the wire, a slow target. 1-Wire: presence, 8-byte serial number with CRC, every slot time. CAN at 500 kbit/s: frames of 0 to 8 bytes with stuff bits, ACK and no ACK (also a late one), losing arbitration at the exact bit without disturbing the winner, waiting for 11 free bits, a sender 1% fast and slow |
 
 The voice part (`voice/`, not in the chip) has its own tests:
 
@@ -96,6 +98,14 @@ settings, shift settings, instruction or FIFO signal; engine 1's pins are not dr
 instruction whenever engine 0 pushes a word). **All 6 were caught.** Three of them are caught only by the
 SPI + UART test: the I2C + UART receiver test does not check the receiver's timing to the clock edge.
 
+**The six protocol programs of Dec 27.** 20 faults were put into the programs. 16 were caught at once. The other four showed
+that the device models were too kind: they answered instantly, and the bus was never busy. The models are now stricter
+(slow SWD target, late CAN ACK, SDA changing right after SCL, a busy CAN bus), and **all 20 are caught**.
+
+**The separate program memories.** 11 faults in the wiring (writes into both memories, wrong engine's address, no protection for
+a running engine, wrong memory read back, ...). 9 were caught. The other two change nothing that can be seen from outside:
+a *stopped* engine looks at another address for a moment, and is back at its start address before it can be started.
+
 ## A bug the first test suite missed
 
 `MOV X, ~X` twice in a row gave a wrong result in simulation. The source multiplexer was written as
@@ -107,7 +117,7 @@ have disagreed. All 30 tests passed because no program did this back to back. Fi
 
 ## Tests on the real gates
 
-All 49 chip tests also pass on the gate-level netlist of the finished layout (`make GATES=yes`; last run Dec 26, 2026; on GitHub the 47 tests that existed at the last build). This
+All 60 chip tests also pass on the gate-level netlist of the finished layout (`make GATES=yes`; last run Dec 27, 2026). This
 checks the logic the tools built, not its speed; speed is checked by timing analysis (below). The SRAM macro
 is not made of gates: in this run it is still IHP's simulation model, connected to the real gates around it.
 
@@ -120,45 +130,55 @@ own reset pin.
 
 ## The layout
 
-Built with the official Tiny Tapeout flow, on GitHub Actions and locally in Docker (the numbers are from the local build; the GitHub jobs `gds`, `precheck` and `gl_test` pass on the same sources). First column: the layout with the SRAM macro
-(Dec 26, 2026, LibreLane 3.1.0, the release Tiny Tapeout's GitHub action uses). Second column: the layout before the macro was added (Dec 23, 2026).
+Built with the official Tiny Tapeout flow, LibreLane 3.1.0 (the release Tiny Tapeout's GitHub action uses). The numbers are
+from the local build in Docker. "Now": each engine has its own program memory (Dec 27, 2026). "Before": one shared
+memory (Dec 26). "No macro": the layout before the SRAM was added (Dec 23).
 
-| Check | With the SRAM macro | Before |
-|-------|--------|--------|
-| Routing | 0 errors | 0 errors |
-| Antenna rule | 0 violations | 0 violations |
-| Setup at 60 MHz (signals arrive in time) | 1.55 ns to spare in the worst case (125 °C, 1.08 V), 7.1 ns at normal conditions | 1.85 ns, 7.3 ns |
-| Hold (signals do not arrive too early) | 0.06 ns to spare in the worst case (-40 °C, 1.32 V), after 0.25 ns of safety margin | 0.08 ns |
-| Paths at the SRAM macro | (measured on the Dec 25 build, LibreLane 3.1.0rc1) out of it: 4.7 ns to spare in the worst case; into it: hold 0.7 ns to spare at 125 °C, and none of them among the 2,000 slowest or the 2,000 fastest paths in the other conditions | |
-| Warnings | 12 gates drive a little more load than recommended; 10 signals switch slower than recommended at 125 °C, 1.08 V | 5 gates, 20 signals |
-| Design rules: KLayout with the foundry rules (in the precheck) | 0 errors | 0 errors |
-| Design rules: Magic | switched off, it reports false errors inside the macro | 0 errors |
-| Layout matches the circuit (LVS) | 0 differences; the macro's two supply pins are on the supply net and its ground pin on ground | 0 differences |
-| IR drop report | switched off, see below | passed |
-| Official Tiny Tapeout precheck | all 10 checks pass | all 10 checks pass |
+| Check | Now | Before | No macro |
+|-------|-----|--------|----------|
+| Routing | 0 errors | 0 errors | 0 errors |
+| Antenna rule | 0 violations | 0 violations | 0 violations |
+| Setup at 60 MHz (signals arrive in time), worst case (125 °C, 1.08 V) | 2.24 ns to spare | 1.55 ns | 1.85 ns |
+| Setup at normal conditions | 7.5 ns to spare | 7.1 ns | 7.3 ns |
+| Hold (signals do not arrive too early), worst case (-40 °C, 1.32 V), after 0.25 ns of safety margin | 0.08 ns to spare | 0.06 ns | 0.08 ns |
+| Gates with a little more load than recommended / signals that switch slower than recommended (at 125 °C, 1.08 V) | 0 / 20 | 12 / 10 | 5 / 20 |
+| Design rules: KLayout with the foundry rules (in the precheck) | 0 errors | 0 errors | 0 errors |
+| Design rules: Magic | off: false errors inside the macro (the competition FAQ allows this) | off | 0 errors |
+| Layout matches the circuit (LVS) | 0 differences | 0 differences | 0 differences |
+| IR drop report | **all VPWR and VGND shapes are connected**, worst drop 0.29 mV (0.02%) | the same, 0.28 mV | passed |
+| Official Tiny Tapeout precheck | all 10 checks pass | all 10 checks pass | all 10 checks pass |
 
-**The SRAM macro's power hookup.** The tile has one layer of power stripes, on the same layer as the macro's power
-pins, so we use the extra build step from Tiny Tapeout's SRAM example to run the stripes over the macro. The IR drop
-report (first seen on LibreLane 3.1.0rc1) then stops with 17 "shorts" between the supply stripes and the macro.
-Other entrants report the same on the example itself (its issues 1 and 4). We checked that they are false:
+## The IR drop report and the SRAM macro
 
-- The macro's outline file blocks a Metal4 strip between its two supply pins. The macro's real layout has Metal4 only
-  in its 104 power pins, and no metal in any blocked rectangle. (The check found all 104 pins full of metal, so it does see metal.)
-- All 17 shorts lie fully inside that strip.
-- The same grid check says all shapes of the ground net are connected. For the supply net it gives the 17 shorts and
-  no unconnected shape.
-- LVS reads the circuit back from the layout and it matches.
+The competition FAQ asks entrants to check "that the IR-drop report says all VPWR/VGND shapes are connected". With an SRAM
+macro, the plain report stops with false "shorts" (17 in our chip). Other entrants see the same on Tiny Tapeout's own
+[SRAM example](https://github.com/TinyTapeout/ttihp-cmos5l-sram-example) (issues 1 and 4, open on Dec 27, 2026).
 
-The newer tool release LibreLane 3.1.0 (Tiny Tapeout's action since Dec 23, 2026) gives the same 17 shorts when the
-report is switched on. With the report off, it builds the layout in the table above. The competition FAQ asks entrants to check that the IR drop
-report says all shapes are connected; today no entrant with this macro can get that report without a workaround.
+**The cause.** The tile has one layer of power stripes (Metal4), on the same layer as the macro's power pins. Tiny Tapeout's step
+`ExtendPowerStripes` runs the stripes straight over the macro. The macro's outline file (LEF) marks a strip between its
+two supply pins as "blocked by metal", although the macro's real layout (GDS) has no metal there. Since LibreLane 3.1.0.dev8
+the report counts a supply stripe over a blocked area as a short.
 
-What this does not prove: how much the supply voltage drops inside the macro. The stripe step itself is "not proven
-in silicon yet" (Tiny Tapeout's words). This is why the recorder keeps its 32-entry mode, which never uses the macro.
+**What we do** (`librelane_plugin_irdrop.py`, part of every build):
+1. Compare the outline with the real layout. All 104 Metal4 pins must be full of metal (this proves that the check looks at
+   the right layer and place). A blocked area is left out only if it holds no metal at all: today 105 of 105.
+2. Make a scratch copy of the finished design that uses this corrected outline.
+3. Run LibreLane's own report, unchanged, on the scratch copy. It still stops the build on any error.
+
+The chip itself never uses the corrected outline: routing, LVS, GDS, LEF and precheck work with the original files, and
+no pin is changed. (The FAQ warns against editing the macro's outline to get past the precheck. This is not that.)
+
+**Does the check still find real faults?** Four faults on purpose, all found: a 0.5 x 0.5 um piece of real metal in a blocked
+area under a stripe (reported as a short), a macro layout shifted by 3 um (step 1 refuses), the macro not connected (the design before
+`ExtendPowerStripes`), and one power stripe cut off from the rest.
+
+What this does not prove: how much the voltage drops *inside* the macro. The stripe step itself is "not proven in silicon yet"
+(Tiny Tapeout's words). This is why the recorder keeps its 32-entry mode, which never uses the macro, and why the
+program memory is made of flip-flops.
 
 ## Not yet verified
 
 - Magic's design rule check on the layout with the macro: it is switched off, so we cannot show that its errors lie only inside the macro. The foundry's KLayout rules pass on the full layout.
-- The SRAM macro on silicon: its power hookup is not yet proven by anyone, and no IR drop number exists for it.
+- The SRAM macro on silicon: its power hookup is not yet proven by anyone, and no number exists for the voltage drop inside it.
 - The macro's timing inside a gate-level simulation: the tests use its simple model without delays. Its timing is covered by timing analysis only.
-- Real silicon or an FPGA. The device models are Python; no real sensor, LED or keyboard was connected.
+- Real silicon or an FPGA. The device models are Python; no real sensor, LED, keyboard or CAN node was connected.

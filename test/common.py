@@ -199,11 +199,13 @@ def assemble_file(name, origin=0, **defines):
 
 
 async def load(host, engine, prog, check=True):
-    """Load a program into memory and configure an engine for it (engine stays stopped)."""
+    """Load a program into the engine's own memory and configure the engine for it (it stays stopped).
+    For the host, words 0..63 belong to engine 0 and words 64..127 to engine 1."""
     c = prog.config
-    await host.write_prog(prog.origin, prog.words)
+    addr = 64 * engine + prog.origin
+    await host.write_prog(addr, prog.words)
     if check:
-        assert await host.read_prog(prog.origin, len(prog.words)) == prog.words, "program read-back differs"
+        assert await host.read_prog(addr, len(prog.words)) == prog.words, "program read-back differs"
     pincfg = c.get("out_base", 0) | (c.get("set_base", 0) << 4) | (c.get("in_base", 0) << 8) | (c.get("jmp_pin", 0) << 12)
     await host.write_reg(eng_reg(engine, E_START), c["start"])
     await host.write_reg(eng_reg(engine, E_PINCFG), pincfg)

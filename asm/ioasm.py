@@ -22,7 +22,7 @@ import json
 import re
 import sys
 
-PROG_WORDS = 64  # size of the shared program memory
+PROG_WORDS = 64  # size of one engine's program memory
 
 # ---------- pin names ----------
 # Pin numbers 0..15 used by the engines (see docs/ARCHITECTURE.md):

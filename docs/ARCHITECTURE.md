@@ -15,7 +15,7 @@ microcontroller (RP2350) loads programs over the host link after every reset.
           │ host_link   │◄──┐      ▼                       ┌────┴──────────┐
           └──┬───────▲──┘   │  ┌──────────┐   instr       │ pin combine   │
      FIFO x4 │       │      │  │ prog_mem │──────────┐    │ (OR of both   │
-     words   ▼       │      │  │ 64 x 16  │──────┐   │    │  engines)     │
+     words   ▼       │      │  │2 x 64x16 │──────┐   │    │  engines)     │
           ┌─────┐ ┌─────┐   │  └──────────┘      ▼   ▼    └──▲────────▲───┘
           │ tx  │ │ rx  │   │               ┌─────────┐ ┌─────────┐   │
           │FIFOs│ │FIFOs│   │               │engine 0 │ │engine 1 │───┘
@@ -35,7 +35,7 @@ microcontroller (RP2350) loads programs over the host link after every reset.
 | `src/io_core.v` | The whole design: input synchronizer, wiring, combines the two engines' pins, stream port |
 | `src/spi_target.v` | Byte-level SPI target (mode 0) for the host link, with input synchronizers |
 | `src/host_link.v` | Command decoder and all settings registers |
-| `src/prog_mem.v` | 64 x 16-bit program memory (flip-flops), 1 write port, 3 read ports |
+| `src/prog_mem.v` | Program memory of one engine (used twice): 64 x 16 bit, flip-flops, 1 write port, 1 read port |
 | `src/engine.v` | The engine (instruction set: `docs/ISA.md`) |
 | `src/fifo.v` | Small FIFO: 4 x 16 bit between host and engines, 32 x 24 bit in the recorder |
 | `src/recorder.v` | Pin-change recorder with trigger and prescaler |
@@ -71,8 +71,8 @@ then data. 16-bit words go high byte first.
 
 | Cmd  | Name       | Argument | Data |
 |------|------------|----------|------|
-| 0x01 | WRITE_PROG | address  | words to write (address goes up by 1) |
-| 0x02 | READ_PROG  | address  | send 2 dummy bytes per word to read |
+| 0x01 | WRITE_PROG | address  | words to write (address goes up by 1). Address 0..63 = memory of engine 0, 64..127 = engine 1 |
+| 0x02 | READ_PROG  | address  | send 2 dummy bytes per word to read. Stop the engine first: the memory of a running engine reads as 0 |
 | 0x03 | WRITE_REG  | register | values to write (register goes up by 1) |
 | 0x04 | READ_REG   | register | send 2 dummy bytes per value |
 | 0x05 | FIFO_WRITE | engine   | words for that engine (dropped if its FIFO is full) |
@@ -143,17 +143,18 @@ it in use: a microphone program feeds a small voice detector.
 
 ## Area and speed
 
-From the finished Tiny Tapeout layout with the SRAM macro (local build, Dec 26, 2026). The macro is 417 x 336 um,
-in the bottom left corner. In brackets: the chip before the macro was added.
+From the finished Tiny Tapeout layout (local build, Dec 27, 2026). The SRAM macro is 417 x 336 um, in the bottom left
+corner. In brackets: the build before, when both engines shared one 64-word program memory.
 
 | | |
 |---|---|
-| Area used | 41% of the 8x4 tiles: logic 0.35 mm², SRAM macro 0.14 mm², of 1.21 mm² (29%) |
-| Flip-flops | 2,718 (2,670) |
-| Logic gates | about 11,900, plus about 6,400 buffers added by the tools for timing and the clock |
-| Spare time at 60 MHz | 1.55 ns in the worst case (125 °C, 1.08 V); 7.1 ns at normal conditions (1.85 ns; 7.3 ns) |
-| Slowest path out of the SRAM (build of Dec 25) | 4.7 ns to spare in the worst case: the macro does not limit the speed |
-| Power | about 14 mW (tool estimate) |
+| Area used | 48% of the 8x4 tiles: logic 0.44 mm², SRAM macro 0.14 mm², of 1.21 mm² (41%) |
+| Flip-flops | 3,741 (2,718) |
+| Logic gates | about 12,300, plus about 7,800 buffers added by the tools for timing and the clock (11,900 and 6,400) |
+| Total wire length | 1.62 m (1.97 m) |
+| Spare time at 60 MHz | 2.24 ns in the worst case (125 °C, 1.08 V); 7.5 ns at normal conditions (1.55 ns; 7.1 ns) |
+| Power | about 19 mW (tool estimate; 14 mW) |
 
-The largest parts are the program memory (1,024 flip-flops) and the recorder buffer (768). The area
-is not the limit: the process has only three metal layers for signals, so wiring space is.
+The largest parts are the two program memories (2,048 flip-flops) and the recorder buffer (768). The area
+is not the limit: the process has only three metal layers for signals, so wiring space is. That is why each
+program memory has only one read port. One shared memory of 128 words with three read ports did not fit.

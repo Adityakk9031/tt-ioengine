@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# Two DIFFERENT protocols at the same time, one on each engine, from the one shared program memory.
+# Two DIFFERENT protocols at the same time, one on each engine.
 #   1. SPI controller (engine 0) + UART transmitter (engine 1)
 #   2. I2C controller (engine 0) + UART receiver (engine 1)
 # The programs are the same files as in the single-protocol tests. Only the pin settings of the

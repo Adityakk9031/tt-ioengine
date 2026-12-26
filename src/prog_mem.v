@@ -1,9 +1,11 @@
 /*
- * Program memory: 64 words x 16 bits, shared by both engines and the host.
+ * Program memory of ONE engine: 64 words x 16 bits. The chip has two of these.
  * SPDX-License-Identifier: Apache-2.0
  *
- * Built from flip-flops for now (simple, and every word resets to 0 = "JMP 0").
- * One write port (the host) and three read ports (engine 0, engine 1, host).
+ * Built from flip-flops (simple, and every word resets to 0 = "JMP 0").
+ * One write port (the host) and one read port (the engine; the host borrows it while the
+ * engine is stopped, see io_core.v). Every extra read port costs a lot of wires: one shared
+ * memory of 128 words with three read ports did not fit on the chip.
  * Reads are immediate: the word at the address appears in the same cycle.
  */
 
@@ -15,19 +17,13 @@ module prog_mem (
     input  wire        we,        // write enable (from the host)
     input  wire [5:0]  waddr,
     input  wire [15:0] wdata,
-    input  wire [5:0]  raddr0,    // engine 0
-    output wire [15:0] rdata0,
-    input  wire [5:0]  raddr1,    // engine 1
-    output wire [15:0] rdata1,
-    input  wire [5:0]  raddr_h,   // host (to check a program after loading it)
-    output wire [15:0] rdata_h
+    input  wire [5:0]  raddr,
+    output wire [15:0] rdata
 );
 
   reg [15:0] mem [0:63];
 
-  assign rdata0  = mem[raddr0];
-  assign rdata1  = mem[raddr1];
-  assign rdata_h = mem[raddr_h];
+  assign rdata = mem[raddr];
 
   integer i;
   always @(posedge clk or negedge rst_n) begin

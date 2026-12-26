@@ -10,10 +10,11 @@ You can also include images in this folder and reference them in the markdown. E
 ## How it works
 
 IO Engine is a programmable I/O chip ("protocol emulator"). Two small engines run short programs
-(16-bit instructions, one per clock at 60 MHz) from a shared 64-word program memory. The programs
+(16-bit instructions, one per clock at 60 MHz) from their own 64-word program memories. The programs
 set, read and wait on pins with exact timing, so the same chip can speak UART, SPI (all 4 modes)
 and I2C (open-drain, 100/400 kHz). New protocols can be added after fabrication: I2S microphones,
-WS2812 LEDs, PS/2 keyboards and JTAG were added as programs only, without adding anything to the hardware.
+WS2812 LEDs, PS/2 keyboards, JTAG, SWD, 1-Wire and CAN were added as programs only, without a new instruction. The chip can
+also be the device on the bus: there are programs for an SPI target and an I2C target.
 
 A recorder logs pin changes with timestamps (8 pins, 16-bit time per entry, prescaler, trigger
 pattern; 32 entries, or 1056 with its SRAM buffer switched on), so an unknown signal can be captured and decoded, then emulated.
@@ -35,4 +36,6 @@ Details: `docs/ARCHITECTURE.md` (pins, host link commands, registers) and `docs/
 ## External hardware
 
 - I2C: pull-up resistors (e.g. 4.7 kΩ to 3.3 V) on the uio pins used for SDA and SCL.
+- CAN: a CAN transceiver with 3.3 V logic pins, on uo[1] (TX) and ui[3] (RX).
+- 1-Wire: a pull-up resistor (4.7 kΩ to 3.3 V) on the data pin.
 - Any UART / SPI / I2C device to talk to, on a Pmod.

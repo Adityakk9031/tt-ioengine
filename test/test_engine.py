@@ -310,7 +310,7 @@ async def test_disable_releases_pins(dut):
 
 @cocotb.test(timeout_time=15, timeout_unit="ms")
 async def test_two_engines(dut):
-    """Both engines run at the same time from different parts of the shared memory."""
+    """Both engines run at the same time from different addresses."""
     await start(dut)
     host = Host(dut)
     toggle = """
@@ -420,3 +420,55 @@ async def test_jmp_pin_other_than_first(dut):
         await ClockCycles(dut.clk, 5)
         await host.send(0, [0])
         assert await host.receive(0, 1) == [100 if level else 200]
+
+
+@cocotb.test(timeout_time=15, timeout_unit="ms")
+async def test_each_engine_has_its_own_memory(dut):
+    """Both engines run different programs from the same addresses 0..63, up to the very last word."""
+    await start(dut)
+    host = Host(dut)
+    source = ["SET X, %d" % v for v in range(63)] + ["end: JMP end"]
+    for e in (0, 1):
+        await load(host, e, assemble("\n".join(source[e:] if e == 0 else ["SET Y, 200"] * 62 + ["SET X, 99", "end: JMP end"])))
+    await host.enable(0b11)
+    await ClockCycles(dut.clk, 100)
+    assert await host.read_reg(eng_reg(0, E_X)) == 62 and await host.read_reg(eng_reg(0, E_Y)) == 0
+    assert await host.read_reg(eng_reg(1, E_X)) == 99 and await host.read_reg(eng_reg(1, E_Y)) == 200
+    for e in (0, 1):
+        assert (await host.status(e))[2] == 63
+
+
+@cocotb.test(timeout_time=15, timeout_unit="ms")
+async def test_program_read_back_while_running(dut):
+    """The host reads a program through the stopped engine's own memory port. A running engine keeps its
+    port: the host then reads 0, the engine is not disturbed, and the other engine's memory is readable."""
+    log = EdgeLog(dut.uo1)
+    await start(dut)
+    host = Host(dut)
+    prog = assemble("""
+        .config set_base=UO1
+                SET PINDIRS, 1, 1
+        loop:   SET PINS, 1, 1
+                DELAY 5
+                SET PINS, 0, 1
+                DELAY 9
+                JMP loop
+    """)
+    other = [random.randrange(1 << 16) for _ in range(64)]
+    for e in (0, 1):  # engine e runs, the other one is stopped
+        await host.enable(0)
+        await load(host, e, prog)
+        await host.write_prog(64 * (1 - e), other)
+        await host.enable(1 << e)
+        await ClockCycles(dut.clk, 50)
+        t0 = cycles()
+        assert await host.read_prog(64 * e, 6) == [0] * 6
+        assert await host.read_prog(64 * (1 - e), 64) == other
+        d = durations([x for x in log.edges if x[0] > t0])
+        assert len(d) > 100 and set(d) == {7, 12}, "the running engine was disturbed"
+        await host.enable(0)
+        assert await host.read_prog(64 * e, len(prog.words)) == prog.words
+    # Reading must not leave the engine at a wrong place: it still starts at its start address.
+    await host.enable(0b10)
+    await ClockCycles(dut.clk, 60)
+    assert int(dut.uio_oe.value) == 0 and (await host.status(1))[2] in range(6)

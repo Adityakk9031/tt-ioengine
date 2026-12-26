@@ -59,7 +59,7 @@ not a new chip's own logic.
 
 | What | Command | Good result |
 |------|---------|-------------|
-| Chip, 49 tests | `cd ~/Documents/GitHub/tt-ioengine/test && source ~/.venvs/tt-ioengine/bin/activate && ./run_parallel.sh` | every line ends with `FAIL=0` |
+| Chip, 60 tests | `cd ~/Documents/GitHub/tt-ioengine/test && source ~/.venvs/tt-ioengine/bin/activate && ./run_parallel.sh` | every line ends with `FAIL=0` |
 | Assembler, 48 tests | `python -m pytest ../asm` | `48 passed` |
 | Voice, 14 tests | `source ~/.venvs/tt-voice/bin/activate && ~/Documents/GitHub/tt-ioengine/voice/test/run.sh` | every line `FAIL=0` |
 | Layout (about 20 min) | `tools/build_chip.sh try1` then `tools/timing.py try1` | `BUILD EXIT 0`, `timing OK` |
@@ -73,7 +73,7 @@ Raw waveforms of any test: `test/par/<test file>/tb.fst`. Open with Surfer (`bre
 
 | Part | State |
 |------|-------|
-| Chip design, 10 protocol programs, assembler | Built and tested in simulation |
+| Chip design, 16 protocol programs, assembler | Built and tested in simulation |
 | Layout with the SRAM macro | Built; 60 MHz in the worst case; precheck passes; green on GitHub |
 | Voice model and its Verilog block | Built and tested in simulation; **not in the competition chip** |
 | Voice block on the same chip | Trial layout only: fits, but misses 60 MHz by 0.72 ns |
@@ -116,7 +116,7 @@ Record with QuickTime (File → New Screen Recording), browser in full screen, s
 | Time | On screen | Say |
 |------|-----------|-----|
 | 0-10 s | Top of the page | "This is IO Engine, my entry for the Jane Street chip competition. One small chip that can speak almost any digital protocol, because protocols are programs, not hardware." |
-| 10-25 s | Scene 1, press Play, then "One SPI byte" | "Two tiny processors run one instruction per clock. Here one speaks SPI while the other sends UART, at the same time, from one 64-word memory." |
+| 10-25 s | Scene 1, press Play, then "One SPI byte" | "Two tiny processors run one instruction per clock. Here one speaks SPI while the other sends UART, at the same time, each from its own 64-word memory." |
 | 25-45 s | Scene 2, press Play; point at the log table | "This is the part I like most. An unknown signal comes in. The chip records every pin change with its time. From that log the host finds the speed and the bytes, and the chip sends the same message back." |
 | 45-55 s | Scene 3 | "I2C on open-drain pins. I2S, LEDs, PS/2 and JTAG were all added later as programs, with no hardware change." |
 | 55-75 s | The live demo (`demo/live`), microphone on; say "yes", then "no" | "And this is live. The chip's real design is running in a simulator. I say yes... the fan starts. No... it stops. A voice model of 1,699 numbers, fed by a microphone program." |

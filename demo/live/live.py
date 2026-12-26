@@ -49,11 +49,11 @@ def boot_file():
     def text(name):
         return open(name).read()
     mic = assemble(text(os.path.join(ROOT, "programs", "i2s_rx.s")), 0, {"HALF": HALF, "PAD": PAD})
-    sw = assemble(text(os.path.join(HERE, "switch.s")), len(mic.words), {})
+    sw = assemble(text(os.path.join(HERE, "switch.s")), 0, {})
     lines = []
     for engine, p in ((0, mic), (1, sw)):
         c, base = p.config, 0x10 + 0x10 * engine
-        lines.append("P %d %s" % (p.origin, " ".join(str(w) for w in p.words)))
+        lines.append("P %d %s" % (64 * engine + p.origin, " ".join(str(w) for w in p.words)))
         lines.append("R %d %d" % (base + 0, c["start"]))
         lines.append("R %d %d" % (base + 1, c.get("out_base", 0) | c.get("set_base", 0) << 4
                                   | c.get("in_base", 0) << 8 | c.get("jmp_pin", 0) << 12))
