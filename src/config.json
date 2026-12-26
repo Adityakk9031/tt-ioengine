@@ -58,7 +58,10 @@
   "//": "right after the power grid is made. It connects the macro to power.",
   "meta": {
     "flow": "Classic",
-    "substituting_steps": { "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes" }
+    "substituting_steps": {
+      "+OpenROAD.GeneratePDN": "Project.ExtendPowerStripes",
+      "OpenROAD.IRDropReport": "Project.IRDropReport"
+    }
   },
 
   "//": "The macro (417 x 336 um) sits in the bottom left corner, flipped (FS), so that its pins face up, towards the logic",
@@ -92,10 +95,9 @@
   "//": "The power grid is checked before ExtendPowerStripes connects the macro, so errors are expected at that point.",
   "ERROR_ON_PDN_VIOLATIONS": 0,
 
-  "//": "The IR drop report stops with a false short (PSM-0043, PSM-0069) on LibreLane 3.1.0rc1: the macro's outline (LEF) has a",
-  "//": "blocked Metal4 strip between its two supply pins where the real layout has no metal, and the supply stripes cross it.",
-  "//": "Known: https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/issues/1 and /4. The macro's power hookup is checked by LVS instead.",
-  "RUN_IRDROP_REPORT": 0,
+  "//": "IR drop report: our step Project.IRDropReport (librelane_plugin_irdrop.py) runs the normal report with a corrected copy",
+  "//": "of the macro's outline (LEF). The original marks an empty Metal4 strip as blocked, which gives 17 false shorts. Known:",
+  "//": "https://github.com/TinyTapeout/ttihp-cmos5l-sram-example/issues/1 and /4. The chip itself uses the original files.",
 
   "//": "Magic reports many false errors inside the macro. The Tiny Tapeout precheck runs the full KLayout rule check instead.",
   "RUN_MAGIC_DRC": 0,
