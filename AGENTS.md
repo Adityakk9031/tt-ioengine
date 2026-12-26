@@ -11,7 +11,7 @@ For any AI agent (Claude Fable, Claude Opus, or another) that continues this pro
    cd test && source ~/.venvs/tt-ioengine/bin/activate && ./run_parallel.sh && python -m pytest -q ../asm
    gh run list --repo Adityakk9031/tt-ioengine --limit 6
    ```
-   Expected: 40 chip tests and 48 assembler tests pass.
+   Expected: 47 chip tests and 48 assembler tests pass.
 4. Tell the owner in simple words what you found and which step of "What is left" in CONTEXT.md you suggest first.
 
 ## The short version of the rules
