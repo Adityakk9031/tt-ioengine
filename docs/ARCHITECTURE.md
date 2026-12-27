@@ -8,24 +8,23 @@ Tiny Tapeout IHP CMOS5L, 8x4 tiles, 60 MHz clock. All state is lost at power-off
 microcontroller (RP2350) loads programs over the host link after every reset.
 
 ```
-            ui[0..2], uo[0]                         ui[3..7], uo[1..7], uio[0..7]
-                 │                                              ▲ │
-          ┌──────▼──────┐   settings, program words             │ │ 2-flop
-          │ spi_target  │──────────┐                            │ ▼ synchronizer
-          │ host_link   │◄──┐      ▼                       ┌────┴──────────┐
-          └──┬───────▲──┘   │  ┌──────────┐   instr       │ pin combine   │
-     FIFO x4 │       │      │  │ prog_mem │──────────┐    │ (OR of both   │
-     words   ▼       │      │  │2 x 64x16 │──────┐   │    │  engines)     │
-          ┌─────┐ ┌─────┐   │  └──────────┘      ▼   ▼    └──▲────────▲───┘
-          │ tx  │ │ rx  │   │               ┌─────────┐ ┌─────────┐   │
-          │FIFOs│ │FIFOs│   │               │engine 0 │ │engine 1 │───┘
-          └──┬──┘ └──▲──┘   │               └─────────┘ └─────────┘
-             └──────►engines│
-                            │  ┌──────────┐  watches inputs or outputs
-                            └──│ recorder │◄─────────────────────────
-                               │ 32 + 1024│
-                               └──────────┘
+ board's RP2350                                               the outside world
+       │ SPI: ui[0..2], uo[0]                    ui[3..7], uo[1..7], uio[0..7] │
+       ▼                                                                       │
+ ┌────────────┐  programs   ┌───────────────┐ instructions ┌──────────┐ pins   ▼
+ │ host link  │────────────►│ prog_mem 0, 1 │─────────────►│ engine 0 │──►┌─────────┐
+ │ spi_target │             │ 64 words each │              │ engine 1 │◄──│ pins,   │
+ │ host_link  │  data       ├───────────────┤  PULL, PUSH  │          │   │ inputs  │
+ │            │◄───────────►│ 4 FIFOs,      │◄────────────►│          │   │ synchro-│
+ │ settings   │             │ 4 words each  │              └──────────┘   │ nized   │
+ │ registers  │  entries    ├───────────────┤   every pin change          │         │
+ │            │◄────────────│ recorder      │◄────────────────────────────│         │
+ └────────────┘             │ 32 + 1024     │   (inputs or outputs)       └─────────┘
+                            └───────────────┘
 ```
+
+A normal session: the host loads a program into an engine's memory, writes that engine's settings (which pins, which
+shift direction), starts it, and then only moves data words through the FIFOs. The engine does the pins.
 
 ## Blocks
 
@@ -62,7 +61,9 @@ have an output enable, so I2C (open-drain) must use uio pins with pull-ups on th
 Example placements used by the programs in `programs/`:
 UART TX uo[1], RX ui[3]; SPI SCK uo[1], MOSI uo[2], CS uo[3], MISO ui[3]; I2C SDA uio[0], SCL uio[1];
 I2S microphone SCK uo[1], WS uo[2], SD ui[3]; WS2812 LEDs uo[1]; PS/2 DATA uio[2], CLK uio[3];
-JTAG TCK uo[1], TMS uo[2], TDI uo[3], TDO ui[3].
+JTAG TCK uo[1], TMS uo[2], TDI uo[3], TDO ui[3]; SWD SWDIO uio[0], SWCLK uio[1]; 1-Wire uio[0]; CAN TX uo[1], RX ui[3];
+SPI target MOSI ui[3], SCK ui[4], CS ui[5], MISO uo[1]; I2C target SDA uio[0], SCL uio[1].
+The host can move a program to other pins of the same kind with one settings register (E*n*_PINCFG).
 
 ## Host link protocol
 
@@ -81,6 +82,9 @@ then data. 16-bit words go high byte first.
 
 Inputs are synchronized, so the reply byte for a read is prepared within a few 60 MHz cycles;
 SCK up to about 6 MHz works (tested at 1.5, 3.75 and 6 MHz).
+
+Example: `03 11 00 88` writes 0x0088 to register 0x11 (engine 0: `OUT` and `SET` start at pin 8 = uo[1]).
+`docs/info.md` has a complete session, byte by byte.
 
 ## Registers
 
@@ -120,9 +124,54 @@ the small buffer far faster than the host link empties it), and write 0 to REC_C
 read-out, or marker entries for the time spent reading are added. Entries stay readable after a stop.
 Bit 2 = 0 never touches the SRAM, so the recorder still works if the macro does not.
 
-What this gives over RP2040 PIO: the recorder captures an unknown signal with exact timing without
-writing any program; the host can work out the protocol (e.g. the baud rate) and then load a program
-that speaks it. It can also watch the chip's own outputs to check a new program.
+With this, the host can capture an unknown signal without writing any program, work out the protocol (for example the
+baud rate), and then load a program that speaks it. The recorder can also watch the chip's own outputs, to check a new program.
+
+## What the engine does, and what the host does
+
+The engine does everything that must happen at an exact time. Work that can wait is left to the host's software.
+
+| Protocol | In the engine | In the host |
+|----------|---------------|-------------|
+| UART, SPI, I2S, WS2812 | All of it | Only the data |
+| I2C controller | START, STOP, bits, ACK, clock stretching | Which byte is the address, when to START and STOP |
+| I2C target | Finding its own address, ACK, clock stretching | The data |
+| SPI target | Bits, and dropping a byte that was cut off | The data |
+| PS/2 | Bits | Parity, key codes |
+| JTAG, SWD | Bits, turning the SWD line around | TAP states, SWD packets, parity |
+| 1-Wire | Reset pulse, presence, time slots | Commands, CRC |
+| CAN sender | Waiting for a free bus, arbitration, reading the ACK, bit timing | CRC and stuff bits |
+| CAN listener | Following the sender's clock, bits | Removing stuff bits, checking the CRC. It never sends an ACK |
+
+The engines also have a `CRC` instruction (any polynomial up to 16 bits, highest bit first) for programs that need it.
+
+## Compared with RP2040 PIO
+
+PIO, the programmable I/O of the Raspberry Pi RP2040, is the best known design of this kind. The main differences:
+
+| | IO Engine | RP2040 PIO |
+|---|---|---|
+| Engines | 2 | 8 (two blocks of 4) |
+| Program memory | 64 words for each engine | 32 words shared by 4 engines |
+| Recording a signal | Own hardware: one entry per pin change, with its time | Usually an engine plus DMA, saving plain samples at a fixed rate |
+| CRC | An instruction | In software, or in the DMA unit |
+| Changing one pin of a group | Mask in `SET` | "Side-set": a second pin change in the same instruction |
+| Shift registers | 16 bits, moved to the FIFO by `PUSH` and `PULL` | 32 bits, can move by themselves (autopush, autopull) |
+| Slowing down | `DELAY` up to 8,192 clocks, and loops | Clock divider per engine, and short delays in each instruction |
+
+So PIO has more engines and denser programs. IO Engine has longer programs, a recorder and a CRC step.
+
+## Limits
+
+- **Speed:** one instruction per 16.7 ns clock, and an input change is seen 2 clocks late. The fastest tested programs are the SPI
+  controller (7.5 MHz), SWD (6 MHz) and the SPI target (2 MHz).
+- **Not supported: USB and Ethernet.** Low-speed USB has 40 clocks per bit and may be possible with the host's help; it was not
+  tried. 10 Mbit Ethernet has only 6 clocks per bit and would probably need extra hardware.
+- **Program length:** 64 words per engine. The longest program (I2C target) uses 60.
+- **FIFOs hold 4 words.** The host must keep up. If it is late, most programs simply wait; `i2s_rx.s` drops samples instead, so that
+  its clock keeps running.
+- **Pins:** 5 input-only, 7 output-only and 8 two-way pins. Only the two-way pins can be open-drain.
+- **No memory without power:** the host must load everything again after a reset.
 
 ## Stream port (socket for a plug-in block)
 
@@ -144,7 +193,7 @@ it in use: a microphone program feeds a small voice detector.
 ## Area and speed
 
 From the finished Tiny Tapeout layout (local build, Dec 27, 2026). The SRAM macro is 417 x 336 um, in the bottom left
-corner. In brackets: the build before, when both engines shared one 64-word program memory.
+corner ([picture](images/layout.png)). In brackets: the build before, when both engines shared one 64-word program memory.
 
 | | |
 |---|---|

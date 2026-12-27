@@ -211,8 +211,8 @@ python3 -m venv ~/.venvs/tt-voice && ~/.venvs/tt-voice/bin/pip install -r voice/
   `~/Documents/GitHub/tt-ioengine/.claude/worktrees/...`.
 - A Verilog *function* that reads outside signals is not re-run when they change. Use `always @(*)`.
 - A synchronous reset gave false X values in gate-level simulation. We use the flip-flops' asynchronous reset pin.
-- Tests can pass and still miss bugs. We put 32 bugs into the design on purpose; 5 got through at first and led to new
-  tests. Do this for every new part: copy the repo, break one line, and check that a test fails.
+- Tests can pass and still miss bugs. We put 87 bugs in on purpose; 9 got through at first and led to better
+  tests (table in `docs/VERIFICATION.md`). Do this for every new part: copy the repo, break one line, and check that a test fails.
 - After the engine rewrite, the old and new engine were run side by side on random programs (3.6 million cycles, 0
   differences). Do the same after any change that should not alter behaviour.
 
@@ -224,7 +224,8 @@ More: "Problems found" in `docs/AI_USAGE.md`, and `docs/VERIFICATION.md`.
 1. Done (Dec 27): the GitHub run of the newest chip commit passed. Check again after any change in `src/`.
 2. Done (Dec 27): GitHub Pages is on and the run is green.
 3. Owner: make sure you are signed up and have the submission form by email.
-4. Read all docs once as a judge would. The write-up counts heavily.
+4. Done (Dec 27): all docs read as a judge would, checked against the code and fixed. The owner should read `README.md` and
+   `docs/AI_USAGE.md` once: they speak in the owner's name.
 5. Submit before the deadline (Jan 18, 2027 AoE), not on the last day.
 
 **Should do (biggest gain for the judges)**

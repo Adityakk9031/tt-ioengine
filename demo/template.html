@@ -54,10 +54,10 @@
   clock, so pin timing is exact to 16.7 ns. A recorder captures unknown signals so the chip can learn to speak them.</p>
   <div class="tiles">
     <div class="tile"><b>2</b><span>engines, 8 instructions</span></div>
-    <div class="tile"><b>10</b><span>protocol programs</span></div>
+    <div class="tile"><b>16</b><span>protocol programs</span></div>
     <div class="tile"><b>1056</b><span>recorder entries (SRAM)</span></div>
-    <div class="tile"><b>49</b><span>chip tests, also on the gates</span></div>
-    <div class="tile"><b>1.55 ns</b><span>spare at 60 MHz, worst case</span></div>
+    <div class="tile"><b>60</b><span>tests, also on the gates</span></div>
+    <div class="tile"><b>2.24 ns</b><span>spare at 60 MHz, worst case</span></div>
   </div>
   <p>Every signal below was produced by the chip's Verilog in simulation and saved by
   <code>test/demo_capture.py</code>. Nothing here ran on real hardware yet.</p>
@@ -83,9 +83,9 @@
     <h2>What is built, and what is not</h2>
     <table class="status">
       <tr><td class="ok">Done</td><td>Chip design in Verilog: two engines, host link, recorder with SRAM buffer</td></tr>
-      <tr><td class="ok">Done</td><td>Programs: UART, SPI (4 modes), I2C, I2S microphone, WS2812 LEDs, PS/2, JTAG</td></tr>
-      <tr><td class="ok">Done</td><td>Layout with the official Tiny Tapeout flow: meets 60 MHz in the worst case, precheck passes</td></tr>
-      <tr><td class="ok">Done</td><td>49 chip tests on the source code and on the real gates; 56 bugs put in on purpose, all caught</td></tr>
+      <tr><td class="ok">Done</td><td>Programs: UART, SPI (4 modes), I2C, I2S microphone, WS2812 LEDs, PS/2, JTAG, SWD, 1-Wire, CAN; also as SPI and I2C device</td></tr>
+      <tr><td class="ok">Done</td><td>Layout with the official Tiny Tapeout flow: meets 60 MHz in the worst case; precheck and power report are clean</td></tr>
+      <tr><td class="ok">Done</td><td>60 tests on the source code and on the real gates; 87 bugs put in on purpose, 85 caught (the other 2 have no visible effect)</td></tr>
       <tr><td class="ok">Done</td><td>Voice model: Verilog equal to the Python model on 2.95 hours of speech</td></tr>
       <tr><td class="todo">Not yet</td><td>Real hardware: no FPGA, no silicon, no real microphone. The voice block is not in the competition chip</td></tr>
     </table>

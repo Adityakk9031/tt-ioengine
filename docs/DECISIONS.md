@@ -1,22 +1,23 @@
 # Design decisions
 
-One line per decision: what, and why. Newest at the bottom.
+One line per decision: what, and why. Newest at the bottom. Decisions that were changed later stay in the list, marked
+"(Replaced ...)", because the way there explains the result.
 
 - 8x4 tiles: the maximum allowed; winners get a full 8x4 slot anyway, so use the area.
 - 60 MHz clock: the demo board's RP2350 makes exactly 60 MHz, and Tiny Tapeout confirmed it is OK.
 - `CLOCK_PERIOD` in `src/config.json` set to 16.6 ns (was 20 ns): timing must close at 60 MHz (16.67 ns), with a little margin.
-- Synchronous reset (`if (!rst_n)` inside `always @(posedge clk)`): simplest style, and what Tiny Tapeout examples use. (Replaced later by an asynchronous reset, see below.)
+- Synchronous reset (`if (!rst_n)` inside `always @(posedge clk)`): simplest style, and what Tiny Tapeout examples use. (Replaced by an asynchronous reset, see below.)
 - Host link = 4-pin SPI target (SCK, CS_N, MOSI on ui[2:0], MISO on uo[0]): the RP2350 has hardware SPI and it needs only 4 pins.
 - Bidirectional `uio` pins used for I2C: they are the only pins with an output enable, which open-drain needs.
 - UART TX baud set by a "clocks per bit" number (60 MHz / baud), not fixed: one module covers every baud rate.
 - 115200 baud uses 521 clocks per bit (exact would be 520.83): error is +0.03%, far inside UART's ~2% tolerance.
-- Step 1 test hooks (ui[3] send, ui[4] baud select, uio[7:0] data, uo[2] busy): the only way to drive the hard-wired UART from real pins before the engines and host link exist. Temporary.
+- Step 1 test hooks (ui[3] send, ui[4] baud select, uio[7:0] data, uo[2] busy): the only way to drive the hard-wired UART from real pins before the engines and host link exist. (Replaced by the host link.)
 - Inputs from pins go through 2 flip-flops (synchronizer) before use: pins change at any time, and one flop alone can go metastable.
 - `uart_tx` accepts a new byte in the cycle right after the stop bit ends: back-to-back bytes have only a 1-clock gap.
 - Hard-wired UART moved out of the chip into `test/ref/uart_tx.v`: its step-1 pins are needed by the host link and engines, and it is more useful as a golden reference that the engine's `uart_tx.s` must match edge for edge.
-- Two engines, one shared 64 x 16 program memory: Yosys estimate is ~40-45% of 8x4, so the second engine fits; sharing memory lets one engine use a long program and the other a short one.
+- Two engines, one shared 64 x 16 program memory: Yosys estimate is ~40-45% of 8x4, so the second engine fits; sharing memory lets one engine use a long program and the other a short one. (Replaced: each engine now has its own 64 words, see below.)
 - Program memory in flip-flops (not SRAM) for now: simplest to build and test; SRAM can replace it later behind the same ports if more words are needed.
-- One instruction per cycle, no pipeline: timing in programs is exact and easy to count (every program comment shows its cycle math).
+- One instruction per cycle, no pipeline: timing in programs is exact and easy to count (every program comment shows its cycle math). (Replaced: the next instruction is now read one clock early, with the same program timing, see below.)
 - No clock divider per engine: DELAY (up to 8192 cycles) and X/Y loops give every rate we need (9600 baud = 6250 cycles per bit) and save area.
 - 16-bit OSR/ISR (not 32 like RP2040 PIO): enough for 8-bit protocols plus flag bits, half the flops.
 - SET PINS/PINDIRS has a 4-bit mask: lets a program toggle SCK or SCL alone without a side-set feature.
@@ -43,7 +44,7 @@ One line per decision: what, and why. Newest at the bottom.
 - Asynchronous reset (`always @(posedge clk or negedge rst_n)`) with a 2-flop synchronizer in `io_core.v`, replacing the synchronous reset chosen at the start: the cell library's flip-flops have a reset pin anyway, so this removes about 9% of the area, resets even without a clock, and removes unknown (X) values in gate-level simulation.
 - The engine reads the next instruction from program memory while it runs the current one (instruction register `instr`): doing both in the same clock was up to 4.6 ns too slow in the worst case. Programs keep exactly the same timing; checked against the old engine on 3.6 million random cycles with 0 differences. This replaces "no pipeline" above.
 - `LAYERS_RC` in `src/config.json` gives the tool our own measured wire load (0.17-0.18 fF/um, against 0.09 by default): the default leaves out the coupling between neighbouring wires, so timing repair stopped too early and routed layouts missed 60 MHz by up to 4.6 ns.
-- Timing repair aims for 3.5 ns to spare before routing and 2 ns when the wire routes are planned: with true wire loads this only makes a few gates stronger, and leaves 1.85 ns after routing in the worst case.
+- Timing repair aims for 3.5 ns to spare before routing and 2 ns when the wire routes are planned: with true wire loads this only makes a few gates stronger, and left 1.85 ns after routing in the worst case (today's chip: 2.24 ns).
 - Placement density 45: at 50-60 the placer sometimes fails, and at 72-80 the wiring gets too crowded (over 2,000 overfull spots, against 0).
 - No limit on wire length: a 0.4 mm limit added 1,300 buffers and made the wires slower, not faster.
 - More area is used with SRAM macros, not with more logic: builds worked at placement density 45 and failed from 52 up, so logic can grow by about 1.4 times at most, and a macro brings its own wiring.
@@ -55,10 +56,10 @@ One line per decision: what, and why. Newest at the bottom.
 - The SRAM macro sits in the bottom left corner, flipped so that its pins face up: all the chip's pins are at the top left, so the macro is out of their way and its 190 signal pins face the logic.
 - The macro gets power the way Tiny Tapeout's SRAM example does it (`librelane_plugin_sram_pdn.py`, `odb_stripes.py`, `src/pdn_cfg.tcl`, copied unchanged from its commit 15ac9bc, Apache 2.0): the tile has only one layer of power stripes, on the same layer as the macro's power pins, so the normal tool cannot connect a macro.
 - Power stripe pitch 44.96 um (was 50): 4 times the macro's power column pitch, so the stripes land on the macro's columns.
-- The IR drop report step is switched off (`RUN_IRDROP_REPORT 0`): on this tool release it stops with 17 "shorts" between the supply stripes and the macro. They are false: the macro's outline file blocks a Metal4 strip between its two supply pins where its real layout has no metal (checked: the layout has Metal4 only in its 104 power pins). The power hookup is checked by LVS and by a grid check on the ground net instead. We did not edit the macro's outline file.
+- (Replaced: the report is on again, see below.) The IR drop report step is switched off (`RUN_IRDROP_REPORT 0`): on this tool release it stops with 17 "shorts" between the supply stripes and the macro. They are false: the macro's outline file blocks a Metal4 strip between its two supply pins where its real layout has no metal (checked: the layout has Metal4 only in its 104 power pins). The power hookup is checked by LVS and by a grid check on the ground net instead. We did not edit the macro's outline file.
 - Gain for a quiet microphone is a program (`i2s_rx_gain.s` takes lower bits of the 24-bit sample), not hardware: no chip change, and it shows what the programmable engine is for. Its limit (a loud sound wraps around) is accepted for a demo.
 - Magic's rule check is switched off (`RUN_MAGIC_DRC 0`), as in the SRAM example: Magic reports many false errors inside the macro. The Tiny Tapeout precheck runs the foundry's KLayout rules on the full layout, macro included.
-- The entry is the chip with the memory block (owner's decision, Dec 26, 2026): the competition favours designs that use the area (41% instead of 29%), and a deep recorder is a real feature of a protocol tool. The version without the block (commit `756d7e6`) stays the fallback if the organizers do not accept the switched-off IR drop report.
+- The entry is the chip with the memory block (owner's decision, Dec 26, 2026): the competition favours designs that use the area (41% instead of 29%), and a deep recorder is a real feature of a protocol tool. The version without the block (commit `756d7e6`) stays the fallback if the organizers do not accept the switched-off IR drop report. (That reason is gone: the report is on again.)
 - The local build scripts use LibreLane 3.1.0 (was 3.1.0rc1): Tiny Tapeout's `ttihp27a` action moved to it on Dec 23, and a local build is only useful if it uses the same tools as GitHub.
 - The two-protocol test reuses the single-protocol programs unchanged and moves the UART to other pins with a settings register only: this shows that a program does not depend on its pins, and that two engines share the 64-word memory without disturbing each other.
 - The demo is one self-contained HTML page built from saved simulation signals (`demo/demo.html`), not a live simulator: it opens with a double-click, needs no tools, and shows only what the Verilog really did.
@@ -69,3 +70,4 @@ One line per decision: what, and why. Newest at the bottom.
 - The I2C target compares its address in the engine (with the CRC register) and stretches the clock for data bytes: other devices on the bus are never slowed down, and the host has time to prepare its answer.
 - CAN: the engine does what must happen within one bit (bit timing, arbitration, reading the ACK bit, re-synchronizing); the host prepares CRC and stuff bits, which are not urgent. `can_rx.s` only listens: it does not send an ACK.
 - `spi_target.s` throws away a byte that was cut off by CS and starts clean at the next transaction, because a device that stays out of step until reset is useless in practice.
+- The datasheet's first test records the chip's own UART output: it needs no measuring equipment and tests the host link, an engine and the recorder at once. The bytes in `docs/info.md` were run in simulation exactly as printed.

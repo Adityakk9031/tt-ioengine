@@ -1,17 +1,22 @@
 # Verification
 
-All tests drive the chip only through its real pins, the way the board will. The Python "host"
-loads every program over the 4-pin host link, so the link is tested in every test.
-Device models (UART, SPI peripheral, I2C sensor) run in Python next to the simulation.
+## In short
 
-Run them:
+| Question | Answer |
+|----------|--------|
+| How is the chip tested? | Only through its real pins, the way the board will use it. A Python "host" loads every program over the 4-pin host link. Python models play the devices on the other side |
+| How many tests? | 60 in simulation: 56 test the chip, 4 test the hard-wired UART that serves as a reference. Plus 48 for the assembler |
+| Do they pass on the finished layout? | Yes, all 60, on the gate-level netlist, on our computer and [on GitHub](https://github.com/Adityakk9031/tt-ioengine/actions/runs/52000871578) |
+| Would they notice a bug? | 87 bugs were put in on purpose, in the design, the programs and the voice demo. 85 are caught; the other 2 have no effect that can be seen from outside. 9 of the 85 got through at first and led to better tests |
+| Is the layout sound? | Timing, routing, LVS, IR drop report and precheck are clean |
+| What is missing? | Real hardware, formal proofs, and random programs as a standing test. See the end of this page |
+
+Run the tests (setup: see the [README](../README.md)):
 ```bash
-cd ~/Documents/GitHub/tt-ioengine/test && source ~/.venvs/tt-ioengine/bin/activate && make
-python -m pytest ../asm
-./run_parallel.sh          # the same chip tests, all files at once (12 s instead of 30 s)
-../voice/test/run.sh       # the voice part (needs ~/.venvs/tt-voice, about 4 minutes)
+cd test && make            # one after another, waveform in test/tb.fst
+./run_parallel.sh          # the same tests, all files at once (faster), waveforms in test/par/<file>/tb.fst
+python -m pytest ../asm    # the assembler
 ```
-Waveform of the last run: `test/tb.fst`.
 
 ## What is tested
 
@@ -19,13 +24,13 @@ Waveform of the last run: `test/tb.fst`.
 |------|-------|----------------|
 | `asm/test_ioasm.py` | 48 | Every instruction encoding (by hand from ISA.md), labels, defines, range errors, name clashes, all example programs assemble |
 | `test/test.py` | 2 | Outputs idle after reset; chip ID over the host link |
-| `test/test_uart_tx.py` | 4 | Step 1 hard-wired UART (now the golden reference): random bytes at 9600/115200, back-to-back, reset mid-byte |
+| `test/test_uart_tx.py` | 4 | The hard-wired UART that serves as the golden reference (`test/ref/uart_tx.v`; it is not in the chip): random bytes at 9600/115200, back-to-back, reset mid-byte |
 | `test/test_hostlink.py` | 5 | All registers read back at 1.5 / 3.75 / 6 MHz host SCK; full program memory write/read; reset clears every flop; FIFOs both ways on both engines; the stream port is off and cannot be turned on |
 | `test/test_engine.py` | 16 | Exact cycle timing of SET/DELAY/JMP; X/Y loops; WAIT level/edge and its latency; OUT/IN in all 4 shift modes against a Python model; PUSH/PULL blocking and NOBLOCK; MOV invert/reverse/pins/PC; JMP PIN/OSRE; CRC-16/CCITT against Python; stop releases pins; two engines at once; two reads of the same register in a row (a bug found this way, see below); reset acts without waiting for a clock edge; `MOV PC` really jumps; `JMP PIN` with any pin of the group; each engine has its own 64 words, up to the last one; the host can read a program back, but not from a running engine, and does not disturb it |
-| `test/test_uart.py` | 2 | `uart_tx.s` gives **edge-for-edge the same frames** as the hard-wired UART (step 2 proof), at 115200 and 9600; `uart_rx.s` receives random bytes, with the sender 2% fast and slow, and drops a byte with a bad stop bit |
+| `test/test_uart.py` | 2 | `uart_tx.s` gives **edge-for-edge the same frames** as the hard-wired UART, at 115200 and 9600; `uart_rx.s` receives random bytes, with the sender 2% fast and slow, and drops a byte with a bad stop bit |
 | `test/test_spi.py` | 1 | SPI modes 0, 1, 2, 3 at 3.75 and 7.5 MHz: 16 random bytes each way against a Python SPI peripheral that checks clock idle level and edge count |
 | `test/test_i2c.py` | 2 | 100 kHz and 400 kHz against a fake I2C sensor: register read, multi-byte write and read-back, repeated START, NACK from a missing address, SCL frequency and the spec minimum low/high times; clock stretching by the sensor |
-| `test/test_recorder.py` | 6 | Exact deltas; a new recording throws away old entries; prescaler; 0xFFFF marker on long gaps; trigger pattern; stop when full; reverse-engineers an unknown UART (finds 57600 baud and the bytes from the log alone); watches the chip's own outputs |
+| `test/test_recorder.py` | 6 | Exact deltas; a new recording throws away old entries; prescaler; 0xFFFF marker on long gaps; trigger pattern; stop when full; works out a UART signal of unknown speed (finds 57600 baud and the bytes from the log alone); watches the chip's own outputs |
 | `test/test_recorder_deep.py` | 6 | The recorder's SRAM buffer, with IHP's own simulation model of the macro: 300 entries kept with the host not reading; exactly 1056 entries, then full; without the deep bit it is the old 32-entry recorder; a new recording clears the SRAM too; the host reads while the pins change on every clock; a new recording started at each of 40 moments while an entry is on its way through the SRAM |
 | `test/test_more_protocols.py` | 5 | Protocols added **after** the engine was finished, with no RTL change: I2S microphone (exact 16 kHz; and with gain: any 16 of the 24 bits), WS2812 LEDs (every pulse width), PS/2 keyboard, JTAG (reads the IDCODE from a model with the full 16-state TAP controller) |
 | `test/test_two_protocols.py` | 2 | Two different protocols at the same time, one per engine: SPI (40 bytes both ways, exact clock) with a UART transmitter whose frames still equal the hard-wired UART edge for edge; I2C at 400 kHz (write, read back, spec minimum times) with a UART receiver. Both check that the two really overlap in time |
@@ -40,12 +45,27 @@ The voice part (`voice/`, not in the chip) has its own tests:
 | `voice/test/test_voice_block.py` | 4 | Every loudness value and score from the Verilog equals the Python model: loud noise, silence, full-scale steps, real recordings |
 | `voice/test/test_voice_chip.py` | 5 | Stream port: nothing lost from either engine, a fast engine waits for a busy block. Whole path through real pins: I2S microphone model, engine, stream port, voice block, answer read over the host link ("yes", "no", and a quiet "yes" with the gain program) |
 
+Run them with `voice/test/run.sh` (setup: [VOICE.md](VOICE.md), about 4 minutes).
+
 Every chip test has a 15 ms simulated-time limit, so a broken design fails instead of hanging.
 
 ## Do the tests catch bugs?
 
-A test suite that has never failed proves little. Each of these bugs was put into a copy of the
-RTL by hand (in a scratch copy), and the full suite was run. **All 12 were caught.**
+A test suite that has never failed proves little. So bugs were put into a scratch copy on purpose, one at a time, and the
+tests were run on it.
+
+| Part | Bugs | Caught at first | Caught now |
+|------|------|-----------------|------------|
+| Engine, FIFO, host link, recorder | 12 | 12 | 12 |
+| Stream port, voice part, I2S, WS2812 | 12 | 10 | 12 |
+| The engine's new instruction fetch | 8 | 5 | 8 |
+| Recorder's SRAM buffer | 18 | 18 | 18 |
+| Wiring between the two engines | 6 | 6 | 6 |
+| The six protocol programs of Dec 27 | 20 | 16 | 20 |
+| Separate program memories | 11 | 9 | 9 (the other 2 cannot be seen from outside) |
+| **Total** | **87** | **76** | **85** |
+
+The first 12, one by one:
 
 | Bug put in on purpose | File | Tests that failed |
 |-----------------------|------|-------------------|
@@ -62,7 +82,7 @@ RTL by hand (in a scratch copy), and the full suite was run. **All 12 were caugh
 | Recorder time starts at 0 instead of counting the current tick | recorder.v | 2 (exact deltas, reverse engineering) |
 | Recorder trigger ignored | recorder.v | 1 |
 
-The same was done for the parts added later (12 more bugs, **all 12 caught** after two fixes):
+The next 12, in the stream port, the voice part and two programs (**all 12 caught** after two fixes):
 
 | Bug put in on purpose | Tests that failed |
 |-----------------------|-------------------|
@@ -181,4 +201,7 @@ program memory is made of flip-flops.
 - Magic's design rule check on the layout with the macro: it is switched off, so we cannot show that its errors lie only inside the macro. The foundry's KLayout rules pass on the full layout.
 - The SRAM macro on silicon: its power hookup is not yet proven by anyone, and no number exists for the voltage drop inside it.
 - The macro's timing inside a gate-level simulation: the tests use its simple model without delays. Its timing is covered by timing analysis only.
-- Real silicon or an FPGA. The device models are Python; no real sensor, LED, keyboard or CAN node was connected.
+- Real silicon or an FPGA. The device models are Python; no real sensor, LED, keyboard or CAN node was connected. We wrote the models
+  ourselves from the protocol rules, so a rule we misunderstood would be wrong on both sides.
+- Formal proofs: none were made. Random programs were used once, to compare the old and the new engine (above); they are not part
+  of the test suite.

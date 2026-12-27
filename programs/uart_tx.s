@@ -1,6 +1,6 @@
 ; UART transmitter, 8N1, lowest bit first.
 ; The host writes one byte per FIFO word (in bits 7..0).
-; Each bit lasts exactly BIT clock cycles, the same as the hard-wired src of step 1.
+; Each bit lasts exactly BIT clock cycles, the same as the hard-wired UART in test/ref/uart_tx.v.
 ;   BIT = 60 MHz / baud:  115200 -> 521,  9600 -> 6250
 ; Pins: TX = uo[1].
 

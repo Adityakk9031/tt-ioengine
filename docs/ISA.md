@@ -39,6 +39,12 @@ Each engine has an output value and a direction for each pin. A pin is driven on
 direction is 1. **Open-drain** (I2C): keep the value 0 and switch the direction (1 = pull low, 0 = let go).
 Input pins pass a 2-flop synchronizer, so an engine sees a pin change 2 cycles late.
 
+### Start and stop
+
+While an engine is stopped, all its registers are 0, its pins are released, and it waits at its start address (normally 0).
+It runs from there when the host sets its bit in CTRL. After word 63 the PC goes on at word 0.
+There are no interrupts and no stack.
+
 Shift settings (host, `.config`): `out_msb=1` makes `OUT` take the highest bits of OSR first
 (else the lowest); `in_msb=1` makes `IN` shift ISR left and add new bits at the bottom
 (else shift right, new bits at the top).
@@ -88,6 +94,38 @@ Bits [15:13] are the opcode. "—" = unused, write 0.
   `fb = CRC[15] xor bit; CRC = (CRC << 1) xor (fb ? crc_poly : 0)`. Highest-bit-first CRC with
   the polynomial set by the host. For an 8-bit CRC, put the polynomial and start value in the top byte.
 
+### A complete program, explained
+
+This is `programs/uart_tx.s`, a UART transmitter. One bit at 115200 baud is 60,000,000 / 115,200 = 521 clocks (rounded, 0.03% off).
+
+```
+.define BIT 521
+.config out_base=UO1 set_base=UO1 out_msb=0
+
+        SET PINDIRS, 1, 1       ; TX pin is an output
+        SET PINS, 1, 1          ; line idle = 1
+next:
+        PULL                    ; wait for a byte from the host
+        SET X, 7                ; 8 data bits (the loop runs X+1 times)
+        SET PINS, 0, 1          ; start bit
+        DELAY BIT-2             ; 1 (SET) + BIT-1 (DELAY)     = BIT clocks
+bitloop:
+        OUT PINS, 1             ; next data bit, lowest first
+        DELAY BIT-3             ; 1 (OUT) + BIT-2 + 1 (JMP)   = BIT clocks
+        JMP X--, bitloop
+        SET PINS, 1, 1          ; stop bit
+        DELAY BIT-5             ; 1 + BIT-4 + JMP, PULL and SET X = BIT clocks
+        JMP next
+```
+
+How the timing works: a pin changes when `SET` or `OUT` runs. So count the clocks from one such instruction to the next.
+Every instruction is 1 clock, and `DELAY n` is n + 1. In the loop: `OUT` 1, `DELAY 518` 519, `JMP` 1, together 521 = one bit.
+The test compares this program's output with a hard-wired UART: every edge comes at the same clock.
+
+**To write your own protocol:** (1) write down the clocks between two pin changes, (2) choose pins and put them in `.config`,
+(3) let the host do what is not urgent, (4) wait for outside events with `WAIT` and for time with `DELAY`, (5) check the
+result with the recorder, which can watch the chip's own outputs.
+
 ### Two tricks used in the programs
 
 - **Compare a value** (there is no compare instruction): set `crc_poly=1` and put the expected bits, first bit at the
@@ -108,8 +146,11 @@ Numbers: decimal, `0x..`, `0b..`. Expressions: `+ - * / % << >> | & ^ ~ ( )` (in
 Names are not case-sensitive; a label may not reuse a define or pin name.
 
 ```
-python asm/ioasm.py programs/uart_tx.s -D BIT=6250 --origin 0 --format json
+python asm/ioasm.py programs/uart_tx.s                              # one hexadecimal word per line
+python asm/ioasm.py programs/uart_tx.s -D BIT=6250 --format json    # 9600 baud, with the settings
 ```
+The JSON output holds the words and the `.config` values that the host writes into the engine's registers (`docs/ARCHITECTURE.md`).
+`--origin` is the word inside the engine's own memory (0..63). For the host, the memory of engine 1 starts at address 64.
 
 ## Changes from v0 draft
 

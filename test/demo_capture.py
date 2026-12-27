@@ -136,9 +136,9 @@ async def capture(dut):
         t_acc += delta
         table.append([f"{pins & 1}", delta, round(t_acc * NS / 1000, 1)])
     scenes.append({
-        "id": "rec", "title": "Capture an unknown signal, then speak it",
-        "text": "A device sends something on a pin. Nobody tells the chip the protocol or the speed. The recorder "
-                "logs every pin change with its time. From that log alone, the host finds the bit time and the "
+        "id": "rec", "title": "Capture a signal of unknown speed, then speak it",
+        "text": "A device sends serial data at a speed that nobody tells the chip. The recorder "
+                "logs every pin change with its time. From that log alone, the host's script finds the bit time and the "
                 "bytes, loads the UART program with that bit time, and the chip sends the same message back.",
         "end": round((cycles() - t0) * NS),
         "views": [{"label": "Whole run", "t0": 0, "t1": round((cycles() - t0) * NS)},

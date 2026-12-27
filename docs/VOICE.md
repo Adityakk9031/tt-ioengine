@@ -149,8 +149,7 @@ score and the result register after every frame with the Python model.
 | **Total** | **2.95 hours, 331,776 frames, 11 billion clocks, 2,105 words heard** | **equal in every number** |
 
 ```bash
-brew install verilator
-source ~/.venvs/tt-voice/bin/activate
+brew install verilator      # or your system's package
 python voice/model/stress.py <folder>/mini_speech_commands <folder>/testset     # about 1 minute
 python voice/sim/bulk.py     <folder>/mini_speech_commands <folder>/testset     # about 2 minutes
 ```
@@ -160,10 +159,11 @@ Second data set: http://download.tensorflow.org/data/speech_commands_test_set_v0
 
 `tools/build_voice_chip.sh voice1 60` builds way 2 as a real layout: the IO Engine core, the SRAM macro and the
 voice block (about 11,400 gates, 2,070 flip-flops: 60% as much logic again). It works on a copy; `src/` is not changed.
+This trial used the core as it was on Dec 25, with one shared program memory. It was not repeated with today's core.
 
 | Check | Result |
 |-------|--------|
-| Area used | 65% of the 8x4 tiles (the competition chip: 41%) |
+| Area used | 65% of the 8x4 tiles (the competition chip of that day: 41%) |
 | Routing | all wires routed, 0 errors |
 | Antenna rule, layout matches the circuit (LVS) | 0 violations, 0 differences |
 | Hold | 0.056 ns to spare |
@@ -176,10 +176,17 @@ are in the core (the host's write data on its way into the program memory), slow
 Not tried yet: other tool settings, or one more flip-flop stage on that path. Precheck and tests on the real
 gates were not run on this layout.
 
+## Set up
+
+```bash
+python3 -m venv ~/.venvs/tt-voice && source ~/.venvs/tt-voice/bin/activate
+pip install -r voice/requirements.txt     # for the tests and the demos
+pip install torch                         # only for training
+```
+
 ## Rebuild it
 
 ```bash
-source ~/.venvs/tt-voice/bin/activate     # python with numpy, torch, cocotb, pytest
 python voice/model/train.py    <folder>/mini_speech_commands    # about 3 minutes
 python voice/model/evaluate.py <folder>/mini_speech_commands    # sets the margin, prints the table
 python voice/model/export_rom.py

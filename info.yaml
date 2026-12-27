@@ -3,7 +3,7 @@ project:
   title:        "IO Engine: programmable protocol emulator"      # Project title
   author:       "Adityakk9031"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Small programmable engines that speak UART, SPI and I2C, plus a pin-change recorder"      # One line description of what your project does
+  description:  "Two programmable engines that speak UART, SPI, I2C, CAN, SWD and more, plus a pin-change recorder"      # One line description of what your project does
   language:     "Verilog" # other examples include SystemVerilog, Amaranth, VHDL, etc
   clock_hz:     60000000       # Clock frequency in Hz (or 0 if not applicable)
 
