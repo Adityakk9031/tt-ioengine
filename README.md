@@ -44,7 +44,7 @@ controller, engine 1 the I2C device, on the same two pins. In the CAN tests one 
 
 | | |
 |---|---|
-| Layout (Tiny Tapeout flow) | Routing, LVS, precheck and the IR drop report are clean. The `gds` badge is red only because of the 3D viewer job (GitHub Pages is off) |
+| Layout (Tiny Tapeout flow) | Routing, LVS, precheck and the IR drop report are clean. The `gds` run on GitHub passes, with all 60 tests on the real gates |
 | Speed | 60 MHz with 2.24 ns to spare in the worst case (125 °C, 1.08 V) |
 | Area | 48% of the 8x4 tiles, with one SRAM macro (1024 x 32) |
 | Tests | 60 chip tests, on the source code and on the gates of the layout; 48 assembler tests |

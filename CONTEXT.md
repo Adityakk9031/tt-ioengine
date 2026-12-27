@@ -7,7 +7,7 @@ Last update: Dec 27, 2026. Details live in `docs/`; this file gives the whole pi
 protocols are small programs and not fixed hardware. The chip is designed, tested and laid out, and it is on `main`.
 It has two engines with 64 words of program memory each, a recorder with a memory block (SRAM macro), and programs for UART, SPI, I2C,
 I2S, WS2812, PS/2, JTAG, SWD, 1-Wire and CAN, some of them in the device role too. The layout meets 60 MHz with 2.24 ns to spare,
-and the power report that the competition asks for is clean. What is left: GitHub Pages, the submission itself, and
+and the power report that the competition asks for is clean. GitHub's full build is green. What is left: the submission itself, and
 optional extras (real hardware, USB).
 
 ## 1. The goal
@@ -54,7 +54,7 @@ The [Jane Street protocol emulator ASIC competition](https://blog.janestreet.com
 | Chip tests | 60 of 60 pass, on the source code and on the real gates |
 | Layout (local build `own64` in `~/tt-work`) | 2.24 ns to spare at 60 MHz in the worst case, hold 0.081 ns, 0 routing errors, LVS match, precheck 10 of 10, 48% of the area |
 | IR drop report | **On and clean** since Dec 27: all VPWR and VGND shapes connected, worst drop 0.29 mV |
-| GitHub | `gds`, `precheck` and `gl_test` passed on `e4c837e`. The runs of `95dada1` and of the newest chip commit had not finished when this was written: **check them first** |
+| GitHub | **All green** for the newest chip commit `91f4d38` ([run 52000871578](https://github.com/Adityakk9031/tt-ioengine/actions/runs/52000871578)): `gds`, `precheck`, `gl_test` (60 of 60) and `viewer` |
 | Voice demo (`voice/`, not in the chip) | Works in simulation, 14 tests |
 | Demo page and live demo (`demo/`, guide `docs/DEMO.md`) | Work. The live demo was tested with two recordings, not with a live microphone |
 | Submission | **Not done.** The form comes by email |
@@ -65,17 +65,19 @@ Draft texts for posts are in `docs/POSTS.local.md`, on the owner's computer only
 
 About GitHub:
 - `gds` stops with an error if worst-case timing or the IR drop report fails, so "passed" also means that both are fine there.
-- `viewer` fails until the owner turns on Pages (repo Settings → Pages → Source: GitHub Actions). It is only the 3D picture, but it
-  turns the run red. Afterwards only the failed job needs a rerun: `gh run rerun <run id> --repo Adityakk9031/tt-ioengine --failed`.
-- Every push that is not marked starts a new run: `gds` about 45 minutes, then `gl_test` about 50 more. For changes to text
+- GitHub Pages is on since Dec 27, so `viewer` can publish the 3D picture: https://adityakk9031.github.io/tt-ioengine/
+- If one job fails for a reason outside the chip, rerun only that job: `gh run rerun <run id> --repo Adityakk9031/tt-ioengine --failed`.
+- The `gds` log has about 1000 early "Unconnected shape" warnings (step `GeneratePDN`). They are harmless: the next step joins the
+  power wires. The line that counts is "All shapes on net VPWR/VGND are connected" in the last power report.
+- Every push that is not marked starts a new run: `gds` takes 45 to 75 minutes, then `gl_test` one to three hours more. For changes to text
   only, put `[skip ci]` in the commit message. **The last commit that changes `src/` or `src/config.json` needs a full run.**
 
 ### The entry, and older versions to fall back to
 
 | Commit | Chip | State |
 |--------|------|-------|
-| newest on `main` | Own program memory for each engine, SRAM recorder, IR drop report on | The entry |
-| `95dada1` | One shared 64-word memory, SRAM recorder, IR drop report on | Same design as `e4c837e`, which passed `gds`, `precheck` and `gl_test` on GitHub |
+| `91f4d38` (newer commits change only text) | Own program memory for each engine, SRAM recorder, IR drop report on | **The entry.** Passed everything, also on GitHub (run 52000871578) |
+| `95dada1` | One shared 64-word memory, SRAM recorder, IR drop report on | Passed `gds`, `precheck` and `gl_test` on GitHub (run 51994258438) |
 | `756d7e6` | No SRAM macro, 29% of the area | Passed everything, also on GitHub (run 51792139116) |
 
 - **The IR drop report.** The competition FAQ asks for it. With an SRAM macro the plain report stops with false shorts, because the macro's
@@ -219,8 +221,8 @@ More: "Problems found" in `docs/AI_USAGE.md`, and `docs/VERIFICATION.md`.
 ## 8. What is left
 
 **Must do (without these there is no valid entry)**
-1. Check that the GitHub run of the newest chip commit passed (`gds`, `precheck`, `gl_test`).
-2. Owner: turn on GitHub Pages, then rerun the failed `viewer` job, so the run is green.
+1. Done (Dec 27): the GitHub run of the newest chip commit passed. Check again after any change in `src/`.
+2. Done (Dec 27): GitHub Pages is on and the run is green.
 3. Owner: make sure you are signed up and have the submission form by email.
 4. Read all docs once as a judge would. The write-up counts heavily.
 5. Submit before the deadline (Jan 18, 2027 AoE), not on the last day.
